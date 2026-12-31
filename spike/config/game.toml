@@ -1,0 +1,12 @@
+# Placeholder nosso. O target `symbols` (xbe_symbols) reescreve este
+# arquivo no runner a partir do XBE do Michel: [xbe] completo,
+# [symbols], [data] e [abi]. Metadados conhecidos do titulo
+# (docs/title-profile.md do lethal-shot-engine): title 0x54430004,
+# entry 0x000DAB5D, XDK 4721, default.xbe de 1773568 bytes.
+# Sem [symbols] aqui de proposito: e o sinal para o scan rodar.
+[xbe]
+path = "assets/default.xbe"
+out = "generated/game"
+title_name = "Lethal Shot"
+library = "LethalShot.dll"
+partitions = 32

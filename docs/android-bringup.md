@@ -1,0 +1,51 @@
+# Lethal Shot — bring-up Android
+
+Estado provado: spike Windows verde (descoberta XDK 4721, recompilação,
+compilação Release e smoke na base XboxXBE-Recomp fixada em
+`dbf2c24ab890131e5b10d6eb1b70a9022d0cb624`, execução 53023399140).
+
+## O que esta etapa entrega
+
+- `android/` — APK pessoal mínimo instalável: abre em paisagem, mostra
+  log na tela (aparelho, ABI, estado nativo), deixa escolher a pasta do
+  jogo da cópia do usuário via seletor do Android e guarda a escolha.
+  Ainda **não** boota o jogo; nada aqui finge menu/gameplay.
+- `spike/` — projeto Windows do spike, reconciliado com a main
+  pós-higiene (sem cache/uploads de material derivado).
+- Workflow `lethal-android` (arquivo preparado para o dono colar, pois a
+  conexão oficial não escreve `.github/workflows/`): runner Windows,
+  busca o XBE da store privada, prova scan+recompilação, compila o APK
+  arm64 e publica **só na store privada** (`BUILDS_REPO`), sem artefato,
+  cache ou log público com material do jogo.
+
+## Bloqueio central conhecido
+
+A camada Android do Black-Android (MIT) não compila contra o SDK atual
+trocando só o pin: o SDK virou Windows-only na prática (harness Linux
+removido, runtime sem caminhos POSIX, código gerado como DLL PE de
+primeiro start). O caminho é reaproveitar o host Android do Black com
+créditos + série de patches de portabilidade própria sobre o SDK fixado,
+mantendo o código gerado linkado estaticamente no `libmain.so`:
+
+1. Restaurar guards POSIX em memória/threads/boot/disc/dispatch/xnet.
+2. `x86_ops.h`: weak/host-api em modelo ELF fora do Windows.
+3. Dispatch lendo tabelas `extern "C"` linkadas no `.so`.
+4. Lista explícita de fontes do runtime no CMake (sem glob+exclusão).
+5. D3D8/DirectSound do SDK (layout 4721), não os do Black (5849).
+6. Backend Vulkan do Black adaptado à interface nova (`Copy` com escala).
+
+Provas em ordem: ferramenta → runtime arm64 (objetos) → `libmain.so`
+sem jogo → código gerado → boot com assets no aparelho.
+
+## Assets
+
+O CI só tem o executável. Loading/gameplay exigem a árvore `Media/` da
+cópia do Michel no aparelho (pasta escolhida no app) ou decisão dele de
+subir para a store privada. Nenhum asset de terceiros entra no projeto.
+
+## Créditos
+
+XboxXBE-Recomp (TGP482, MIT), Black-Android (Rangga Casper, MIT) pela
+camada Android de referência, SDL (zlib), glslang, Dear ImGui, toml++ e
+Zydis quando entrarem. Sem afiliação com os donos do jogo ou do Xbox.
+Skin touch e conteúdo específico de outro título não são reaproveitados.
