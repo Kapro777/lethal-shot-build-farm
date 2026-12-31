@@ -1,107 +1,198 @@
-name: lethal-spike
+# Lethal Shot - static recompilation, cloud build
+#
+# Runs the whole pipeline + MSVC build on GitHub runners:
+#   parse XBE -> disasm -> func_id -> abi_analysis -> recomp to C -> compile .exe
+#
+# Game code never lands in this repository: the XBE is fetched from a private
+# store at build time and the generated C + the built .exe only exist on the
+# runner, then go to a private artifact repo.
+#
+# Hygiene: no Actions cache and no artifact-upload steps. Derived material
+# (generated C, MSVC objects, run diagnostics) must not be stored in this
+# public repository's Actions storage; the only copy that leaves the runner
+# is the .exe published to the private artifact store below. The cost is a
+# full pipeline run on every build.
 
-# Spike manual: XboxXBE-Recomp sobre o XBE do Michel.
-# Roda na build-farm para reusar os secrets existentes (sem secret novo).
-# Nenhum artefato derivado e publicado nesta repo publica: so log resumido.
-"on":
+name: build
+
+on:
   workflow_dispatch:
-    inputs:
-      sdk_ref:
-        description: "Commit do TGP482/XboxXBE-Recomp (precisa ter xdk/4721)"
-        required: true
-        default: "dbf2c24ab890131e5b10d6eb1b70a9022d0cb624"
-
-permissions:
-  contents: read
-
-concurrency:
-  group: lethal-spike
-  cancel-in-progress: false
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
 
 jobs:
-  spike:
-    runs-on: windows-2022
-    timeout-minutes: 180
+  recompile:
+    runs-on: windows-latest
     env:
+      TOOLKIT_REF: v0.17.0
+      TOOLKIT_REPO: sp00nznet/xboxrecomp
+      # The engine repository is public and named here. The input and
+      # artifact stores are not: their names live in repository secrets,
+      # so nothing in this file or in the job logs identifies them.
+      ENGINE_REPO: Kapro777/lethal-shot-engine
       XBE_REPO: ${{ secrets.XBE_REPO }}
+      BUILDS_REPO: ${{ secrets.BUILDS_REPO }}
+      ENGINE_DIR: ${{ github.workspace }}/engine
+      TOOLKIT_DIR: ${{ github.workspace }}/xboxrecomp
     steps:
-      - name: Checkout build-farm (workflow + spike)
+      - name: Checkout this repo (CI glue + docs)
         uses: actions/checkout@v4
         with:
-          path: farm
-          persist-credentials: false
+          path: buildrepo
 
-      - name: Checkout XboxXBE-Recomp (fixado)
+      - name: Checkout toolkit (pinned)
         uses: actions/checkout@v4
         with:
-          repository: TGP482/XboxXBE-Recomp
-          ref: ${{ inputs.sdk_ref }}
-          path: farm/spike/sdk
-          persist-credentials: false
+          repository: ${{ env.TOOLKIT_REPO }}
+          ref: ${{ env.TOOLKIT_REF }}
+          path: xboxrecomp
 
-      - name: Conferir xdk/4721 no SDK
-        shell: pwsh
-        run: |
-          if (-not (Test-Path farm/spike/sdk/xdk/4721/signatures.toml)) {
-            throw "SDK sem xdk/4721/signatures.toml: xbe_symbols vai parar"
-          }
-          if (-not (Test-Path farm/spike/sdk/xdk/4721/layout.toml)) {
-            throw "SDK sem xdk/4721/layout.toml"
-          }
+      - name: Checkout engine repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          path: engine
 
-      - name: Buscar default.xbe da store privada (secret existente)
+      - name: Fetch default.xbe from private store
         shell: pwsh
         env:
           TOKEN: ${{ secrets.PORT_BUILD_PAT }}
         run: |
-          New-Item -ItemType Directory -Force -Path farm/spike/assets | Out-Null
+          New-Item -ItemType Directory -Force -Path game | Out-Null
           $headers = @{ Authorization = "Bearer $env:TOKEN" }
-          $uri = "https://raw.githubusercontent.com/$env:XBE_REPO/main/default.xbe"
-          Invoke-WebRequest -Uri $uri -Headers $headers -OutFile farm/spike/assets/default.xbe
-          $len = (Get-Item farm/spike/assets/default.xbe).Length
+          $uri = "https://raw.githubusercontent.com/${{ env.XBE_REPO }}/main/default.xbe"
+          Invoke-WebRequest -Uri $uri -Headers $headers -OutFile "game/default.xbe"
+          $len = (Get-Item game/default.xbe).Length
           Write-Host "default.xbe: $len bytes"
-          if ($len -ne 1773568) { throw "tamanho inesperado: $len" }
+          if ($len -ne 1773568) { throw "unexpected XBE size: $len (expected 1773568)" }
 
-      - name: Scan + recompilar + compilar (Release, um shell so)
-        shell: cmd
-        working-directory: farm/spike
-        run: |
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
-          set "VS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise"
-          set "PATH=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
-          clang++ --version || exit /b 1
-          cmake --version || exit /b 1
-          echo == scan de simbolos ==
-          cmake --preset release -DGAME_XBE=default.xbe || exit /b 1
-          cmake --build out/build/release --target symbols || exit /b 1
-          findstr /b /c:"title" /c:"entry" /c:"xdk" /c:"partitions" config\game.toml
-          echo == recompilar e compilar ==
-          cmake --build out/build/release || exit /b 1
-
-      - name: Resumo (sem artefato derivado)
+      - name: Fingerprint XBE (skip pipeline if unchanged)
+        id: fingerprint
         shell: pwsh
-        working-directory: farm/spike
         run: |
-          $exe = Get-ChildItem out/build/release/*.exe | Select-Object -First 1
-          if (-not $exe) { throw "nenhum exe gerado" }
-          Write-Host ("exe: {0} {1} bytes" -f $exe.Name, $exe.Length)
-          $gen = Get-ChildItem generated/game -Filter *.cpp
-          Write-Host ("arquivos gerados: {0}" -f $gen.Count)
-
-      - name: Smoke bounded 60s (so resumo no log)
-        if: always()
-        continue-on-error: true
-        shell: pwsh
-        working-directory: farm/spike
-        run: |
-          $exe = Get-ChildItem out/build/release/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { Write-Host "smoke: sem exe"; exit 0 }
-          Copy-Item assets/default.xbe out/build/release/ -ErrorAction SilentlyContinue
-          $p = Start-Process $exe.FullName -WorkingDirectory out/build/release -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host "smoke: vivo apos 60s (kill)" }
-          else { Write-Host ("smoke: saiu com codigo {0}" -f $p.ExitCode) }
-          Get-ChildItem out/build/release/*.log -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host ("log {0}: {1} bytes" -f $_.Name, $_.Length)
-            Select-String -Path $_.FullName -Pattern "Media|Swap|Present|LayoutMissing|missing|trap" |
-              Select-Object -First 20 | ForEach-Object { $_.Line }
+          $sha = (Get-FileHash game/default.xbe -Algorithm SHA256).Hash
+          # The pipeline output also depends on the engine's config: the seed
+          # list and the trace list are baked into the generated C, so either
+          # changing must re-run the pipeline even when the XBE is untouched.
+          $cfg = ""
+          foreach ($f in (Get-ChildItem "${{ env.ENGINE_DIR }}/config" -Filter *.json | Sort-Object Name)) {
+            $cfg += (Get-FileHash $f.FullName -Algorithm SHA256).Hash + ";"
           }
+          $fingerprint = "$sha|$cfg"
+          $marker = "${{ env.ENGINE_DIR }}/src/recomp/gen/.source-sha"
+          $need = $true
+          if (Test-Path $marker) {
+            $prev = (Get-Content $marker -Raw).Trim()
+            if ($prev -eq $fingerprint) { $need = $false }
+          }
+          Write-Host "fingerprint: $fingerprint"
+          Write-Host "pipeline needed: $need"
+          "need=$need" | Out-File $env:GITHUB_OUTPUT -Append
+
+      - name: Install Python dependencies
+        if: steps.fingerprint.outputs.need == 'true'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install capstone
+          python -c "import capstone; print('capstone', capstone.__version__)"
+
+      - name: "Pipeline 2/5 - Parse XBE"
+        if: steps.fingerprint.outputs.need == 'true'
+        working-directory: ${{ env.TOOLKIT_DIR }}
+        run: python -m tools.xbe_parser ${{ github.workspace }}/game/default.xbe --json ${{ github.workspace }}/game/title_analysis.json
+
+      - name: "Pipeline 3/5 - Disassemble"
+        if: steps.fingerprint.outputs.need == 'true'
+        working-directory: ${{ env.TOOLKIT_DIR }}
+        run: python -m tools.disasm ${{ github.workspace }}/game/default.xbe --text-only -v --seed-functions ${{ env.ENGINE_DIR }}/config/seed_functions.json
+
+      - name: "Pipeline 4a/5 - Identify functions"
+        if: steps.fingerprint.outputs.need == 'true'
+        working-directory: ${{ env.TOOLKIT_DIR }}
+        run: python -m tools.func_id ${{ github.workspace }}/game/default.xbe -v
+
+      - name: "Pipeline 4b/5 - ABI analysis"
+        if: steps.fingerprint.outputs.need == 'true'
+        working-directory: ${{ env.TOOLKIT_DIR }}
+        run: python -m tools.abi_analysis ${{ github.workspace }}/game/default.xbe -v
+
+      - name: "Pipeline 5/5 - Recompile to C"
+        if: steps.fingerprint.outputs.need == 'true'
+        working-directory: ${{ env.TOOLKIT_DIR }}
+        run: >
+          python -m tools.recomp ${{ github.workspace }}/game/default.xbe --all --split 250
+          --game-name "Lethal Shot"
+          --gen-dir ${{ env.ENGINE_DIR }}/src/recomp/gen
+          --entry-stubs
+          --trace-functions ${{ env.ENGINE_DIR }}/config/trace_functions.json
+
+      - name: "Stamp XBE fingerprint"
+        if: steps.fingerprint.outputs.need == 'true'
+        shell: pwsh
+        run: |
+          $sha = (Get-FileHash ${{ github.workspace }}/game/default.xbe -Algorithm SHA256).Hash
+          $cfg = ""
+          foreach ($f in (Get-ChildItem "${{ env.ENGINE_DIR }}/config" -Filter *.json | Sort-Object Name)) {
+            $cfg += (Get-FileHash $f.FullName -Algorithm SHA256).Hash + ";"
+          }
+          "$sha|$cfg" | Out-File "${{ env.ENGINE_DIR }}/src/recomp/gen/.source-sha" -NoNewline
+
+      - name: "Check generated code"
+        shell: pwsh
+        run: |
+          $gen = "${{ env.ENGINE_DIR }}/src/recomp/gen"
+          $files = Get-ChildItem $gen -Filter *.c
+          Write-Host "generated C files: $($files.Count)"
+          if ($files.Count -eq 0) { throw "recomp produced no C files" }
+
+      - name: "Build 6/7 - Configure (CMake)"
+        shell: pwsh
+        run: |
+          cmake --version
+          cmake -S "${{ env.ENGINE_DIR }}" -B "${{ env.ENGINE_DIR }}/build" `
+                -DXBOXRECOMP_DIR="${{ env.TOOLKIT_DIR }}" -A x64
+          Select-String -Path "${{ env.ENGINE_DIR }}/build/CMakeCache.txt" -Pattern 'CMAKE_HOME_DIRECTORY|XBOXRECOMP_DIR' | ForEach-Object { $_.Line }
+          $cmakeHome = (Select-String -Path "${{ env.ENGINE_DIR }}/build/CMakeCache.txt" -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$').Matches[0].Groups[1].Value
+          $engineNorm = ("${{ env.ENGINE_DIR }}" -replace '\\','/')
+          if ($cmakeHome -ne $engineNorm) { throw "configured the wrong project: $cmakeHome (expected $engineNorm)" }
+
+      - name: "Build 7/7 - Compile (MSVC, Release)"
+        shell: pwsh
+        run: cmake --build "${{ env.ENGINE_DIR }}/build" --config Release --target lethalshot_native --parallel
+
+      - name: "Locate executable"
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "${{ env.ENGINE_DIR }}/build" -Recurse -Filter lethalshot_native.exe -ErrorAction SilentlyContinue
+          if (-not $exe) {
+            Write-Host "::error::executable not found under engine/build"
+            Get-ChildItem "${{ env.ENGINE_DIR }}/build" -Recurse -Filter *.exe | Select-Object FullName
+            exit 1
+          }
+          $exe | Select-Object FullName, Length
+
+      - name: "Publish to private artifact store"
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PORT_BUILD_PAT }}
+        run: |
+          $repo = "${{ env.BUILDS_REPO }}"
+          $exe = "${{ env.ENGINE_DIR }}/build/Release/lethalshot_native.exe"
+          if (Test-Path $exe) {
+            Compress-Archive -Path $exe -DestinationPath lethalshot_native.zip -Force
+            $tag = "run-${{ github.run_id }}"
+            gh release view $tag --repo $repo 2>$null
+            if ($LASTEXITCODE -ne 0) {
+              gh release create $tag lethalshot_native.zip --repo $repo --title "build run ${{ github.run_id }}" --notes "Automated static-recompilation build. Contains the game's code - private use only."
+            } else {
+              gh release upload $tag lethalshot_native.zip --clobber --repo $repo
+            }
+          } else {
+            Write-Host "::warning::no executable produced - nothing to publish"
+          }
+
