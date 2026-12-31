@@ -1,0 +1,11 @@
+# Nunca versionar: jogo, gerado, build, SDK baixado no runner
+/assets/
+/generated/
+/out/
+/sdk/
+*.xbe
+*.iso
+*.exe
+*.dll
+missed.txt
+settings.toml
