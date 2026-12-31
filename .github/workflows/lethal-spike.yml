@@ -1,0 +1,107 @@
+name: lethal-spike
+
+# Spike manual: XboxXBE-Recomp sobre o XBE do Michel.
+# Roda na build-farm para reusar os secrets existentes (sem secret novo).
+# Nenhum artefato derivado e publicado nesta repo publica: so log resumido.
+"on":
+  workflow_dispatch:
+    inputs:
+      sdk_ref:
+        description: "Commit do TGP482/XboxXBE-Recomp (precisa ter xdk/4721)"
+        required: true
+        default: "dbf2c24ab890131e5b10d6eb1b70a9022d0cb624"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lethal-spike
+  cancel-in-progress: false
+
+jobs:
+  spike:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      XBE_REPO: ${{ secrets.XBE_REPO }}
+    steps:
+      - name: Checkout build-farm (workflow + spike)
+        uses: actions/checkout@v4
+        with:
+          path: farm
+          persist-credentials: false
+
+      - name: Checkout XboxXBE-Recomp (fixado)
+        uses: actions/checkout@v4
+        with:
+          repository: TGP482/XboxXBE-Recomp
+          ref: ${{ inputs.sdk_ref }}
+          path: farm/spike/sdk
+          persist-credentials: false
+
+      - name: Conferir xdk/4721 no SDK
+        shell: pwsh
+        run: |
+          if (-not (Test-Path farm/spike/sdk/xdk/4721/signatures.toml)) {
+            throw "SDK sem xdk/4721/signatures.toml: xbe_symbols vai parar"
+          }
+          if (-not (Test-Path farm/spike/sdk/xdk/4721/layout.toml)) {
+            throw "SDK sem xdk/4721/layout.toml"
+          }
+
+      - name: Buscar default.xbe da store privada (secret existente)
+        shell: pwsh
+        env:
+          TOKEN: ${{ secrets.PORT_BUILD_PAT }}
+        run: |
+          New-Item -ItemType Directory -Force -Path farm/spike/assets | Out-Null
+          $headers = @{ Authorization = "Bearer $env:TOKEN" }
+          $uri = "https://raw.githubusercontent.com/$env:XBE_REPO/main/default.xbe"
+          Invoke-WebRequest -Uri $uri -Headers $headers -OutFile farm/spike/assets/default.xbe
+          $len = (Get-Item farm/spike/assets/default.xbe).Length
+          Write-Host "default.xbe: $len bytes"
+          if ($len -ne 1773568) { throw "tamanho inesperado: $len" }
+
+      - name: Scan + recompilar + compilar (Release, um shell so)
+        shell: cmd
+        working-directory: farm/spike
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
+          set "VS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise"
+          set "PATH=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
+          clang++ --version || exit /b 1
+          cmake --version || exit /b 1
+          echo == scan de simbolos ==
+          cmake --preset release -DGAME_XBE=default.xbe || exit /b 1
+          cmake --build out/build/release --target symbols || exit /b 1
+          findstr /b /c:"title" /c:"entry" /c:"xdk" /c:"partitions" config\game.toml
+          echo == recompilar e compilar ==
+          cmake --build out/build/release || exit /b 1
+
+      - name: Resumo (sem artefato derivado)
+        shell: pwsh
+        working-directory: farm/spike
+        run: |
+          $exe = Get-ChildItem out/build/release/*.exe | Select-Object -First 1
+          if (-not $exe) { throw "nenhum exe gerado" }
+          Write-Host ("exe: {0} {1} bytes" -f $exe.Name, $exe.Length)
+          $gen = Get-ChildItem generated/game -Filter *.cpp
+          Write-Host ("arquivos gerados: {0}" -f $gen.Count)
+
+      - name: Smoke bounded 60s (so resumo no log)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        working-directory: farm/spike
+        run: |
+          $exe = Get-ChildItem out/build/release/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "smoke: sem exe"; exit 0 }
+          Copy-Item assets/default.xbe out/build/release/ -ErrorAction SilentlyContinue
+          $p = Start-Process $exe.FullName -WorkingDirectory out/build/release -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host "smoke: vivo apos 60s (kill)" }
+          else { Write-Host ("smoke: saiu com codigo {0}" -f $p.ExitCode) }
+          Get-ChildItem out/build/release/*.log -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("log {0}: {1} bytes" -f $_.Name, $_.Length)
+            Select-String -Path $_.FullName -Pattern "Media|Swap|Present|LayoutMissing|missing|trap" |
+              Select-Object -First 20 | ForEach-Object { $_.Line }
+          }
