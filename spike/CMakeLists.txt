@@ -45,3 +45,15 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/names/game_names.h @ONLY CONTENT
 
 add_xbe_image(${GAME_EXE} ${GAME_XBE} game.toml ${GAME_PARTITIONS} game)
 target_include_directories(${GAME_EXE} PRIVATE ${CMAKE_BINARY_DIR}/names)
+
+# O FetchContent baixa dependencias (ex.: SDL3) que trazem um
+# gradle-wrapper.jar de exemplo. Sem remover esse jar ao fim do build,
+# o setup-gradle da etapa Android valida o workspace inteiro e falha
+# com wrapper desconhecido antes de compilar o APK.
+add_custom_command(TARGET ${GAME_EXE} POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DLETHAL_DEPS_DIR=${CMAKE_BINARY_DIR}/_deps
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/remove-downloaded-gradle-wrappers.cmake
+    COMMENT "Removendo wrappers Gradle baixados com dependencias"
+    VERBATIM
+)
