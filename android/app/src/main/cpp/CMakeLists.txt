@@ -23,7 +23,7 @@ if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
         ${LETHAL_SDK_DIR}/runtime/core/log.cpp
         ${LETHAL_SDK_DIR}/runtime/core/inflate.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/ordinals.cpp
-        ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp)
     message(STATUS "XboxXBE-Recomp runtime subset: ${LETHAL_SDK_DIR}")
 else()
     message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
