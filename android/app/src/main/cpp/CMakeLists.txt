@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(lethalshot_android LANGUAGES C CXX)
+set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
+set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,8 +85,6 @@ else()
 endif()
 
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
-set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
-set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
     target_include_directories(main PRIVATE
