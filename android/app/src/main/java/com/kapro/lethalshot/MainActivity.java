@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         Button chooseXiso = new Button(this);
-        chooseXiso.setText("Escolher arquivo .xiso do jogo");
+        chooseXiso.setText("Escolher arquivo .iso/.xiso do jogo");
         chooseXiso.setOnClickListener(v -> chooseXiso());
         root.addView(chooseXiso);
 
@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        log("Lethal Shot bring-up 0.2 (pasta ou XISO)");
+        log("Lethal Shot bring-up 0.2 (pasta, .iso ou .xiso)");
         log("Aparelho: " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE
                 + " (API " + Build.VERSION.SDK_INT + ")");
@@ -91,14 +91,14 @@ public class MainActivity extends Activity {
         String savedXiso = prefs.getString(KEY_XISO, null);
         String savedFolder = prefs.getString(KEY_FOLDER, null);
         if (savedXiso != null) {
-            log("XISO salvo: " + displayName(Uri.parse(savedXiso)));
+            log("ISO/XISO salvo: " + displayName(Uri.parse(savedXiso)));
             validateXiso(Uri.parse(savedXiso));
         } else if (savedFolder != null) {
             log("Pasta do jogo salva: " + savedFolder);
             log("Proxima etapa: boot do runtime recompilado a partir desta pasta.");
         } else {
             log("Nenhum jogo escolhido ainda.");
-            log("Toque em 'Escolher arquivo .xiso do jogo' e aponte para o Fatal Frame 1 Xbox NTSC-U (.xiso/.iso), ou escolha a pasta extraida (default.xbe + Media).");
+            log("Toque em 'Escolher arquivo .iso/.xiso do jogo' e aponte para o Fatal Frame 1 Xbox NTSC-U (.iso ou .xiso), ou escolha a pasta extraida (default.xbe + Media).");
         }
     }
 
@@ -130,13 +130,13 @@ public class MainActivity extends Activity {
         if (requestCode == REQUEST_XISO) {
             Uri xisoUri = data.getData();
             if (xisoUri == null) {
-                log("XISO invalido (sem URI).");
+                log("Arquivo invalido (sem URI).");
                 return;
             }
             takePersistable(xisoUri);
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putString(KEY_XISO, xisoUri.toString()).apply();
-            log("XISO escolhido: " + displayName(xisoUri));
+            log("Arquivo escolhido: " + displayName(xisoUri));
             validateXiso(xisoUri);
             return;
         }
@@ -180,13 +180,13 @@ public class MainActivity extends Activity {
     }
 
     private void validateXiso(Uri uri) {
-        log("Validando XISO (so metadados, sem extrair nada)...");
+        log("Validando imagem .iso/.xiso pelo conteudo (so metadados, sem extrair nada)...");
         new Thread(() -> {
             XisoValidator.Report report;
             try (ParcelFileDescriptor descriptor =
                          getContentResolver().openFileDescriptor(uri, "r")) {
                 if (descriptor == null) {
-                    log("XISO recusado: nao consegui abrir o arquivo.");
+                    log("Imagem recusada: nao consegui abrir o arquivo.");
                     return;
                 }
                 FileInputStream stream = new FileInputStream(descriptor.getFileDescriptor());
@@ -215,14 +215,14 @@ public class MainActivity extends Activity {
                 };
                 report = XisoValidator.validate(reader);
             } catch (IOException | RuntimeException e) {
-                log("XISO recusado: erro ao abrir: " + e.getMessage());
+                log("Imagem recusada: erro ao abrir: " + e.getMessage());
                 return;
             }
             for (String line : report.lines) {
                 log(line);
             }
             if (!report.accepted) {
-                log("Escolha outro arquivo .xiso ou a pasta extraida.");
+                log("Escolha outro arquivo .iso/.xiso ou a pasta extraida.");
             }
         }, "xiso-validate").start();
     }

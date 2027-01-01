@@ -76,18 +76,18 @@ public final class XisoValidator {
         try {
             run(reader, report);
         } catch (IOException e) {
-            report.lines.add("XISO: erro de leitura: " + e.getMessage());
+            report.lines.add("Imagem: erro de leitura: " + e.getMessage());
         } catch (RuntimeException e) {
-            report.lines.add("XISO: estrutura invalida: " + e.getMessage());
+            report.lines.add("Imagem: estrutura invalida: " + e.getMessage());
         }
         return report;
     }
 
     private static void run(Reader reader, Report report) throws IOException {
         long fileSize = reader.size();
-        report.lines.add("XISO: arquivo de " + human(fileSize) + " (" + fileSize + " bytes).");
+        report.lines.add("Imagem: arquivo de " + human(fileSize) + " (" + fileSize + " bytes).");
         if (fileSize < 33L * SECTOR) {
-            report.lines.add("XISO recusado: arquivo pequeno demais para um XDVDFS.");
+            report.lines.add("Imagem recusada: arquivo pequeno demais para um XDVDFS.");
             return;
         }
 
@@ -108,14 +108,17 @@ public final class XisoValidator {
             }
         }
         if (partition < 0) {
-            report.lines.add("XISO recusado: assinatura XDVDFS (MICROSOFT*XBOX*MEDIA) nao encontrada.");
-            report.lines.add("Confira se o arquivo e mesmo um .xiso/.iso de Xbox original, sem compactacao.");
+            report.lines.add("Imagem recusada: assinatura XDVDFS (MICROSOFT*XBOX*MEDIA) nao encontrada.");
+            report.lines.add("Confira se o arquivo e mesmo um .iso/.xiso de Xbox original, sem compactacao (zip/rar nao serve).");
             return;
         }
-        report.lines.add("XISO: assinatura XDVDFS OK (particao do jogo em " + hex(partition) + ").");
+        report.lines.add(partition == 0
+                ? "Formato reconhecido pelo conteudo: XISO (particao do jogo aparada, assinatura XDVDFS OK)."
+                : "Formato reconhecido pelo conteudo: ISO de disco completo (particao do jogo em "
+                        + hex(partition) + ", assinatura XDVDFS OK).");
         if (rootSize < 14 || rootSize > MAX_DIR_BYTES
                 || partition + rootSector * SECTOR + rootSize > fileSize) {
-            report.lines.add("XISO recusado: tabela raiz fora dos limites (setor "
+            report.lines.add("Imagem recusada: tabela raiz fora dos limites (setor "
                     + rootSector + ", " + rootSize + " bytes).");
             return;
         }
@@ -130,29 +133,29 @@ public final class XisoValidator {
                 media = entry;
             }
         }
-        report.lines.add("XISO: raiz com " + root.size() + " entradas.");
+        report.lines.add("Imagem: raiz com " + root.size() + " entradas.");
 
         if (xbe == null || xbe.directory) {
-            report.lines.add("XISO recusado: default.xbe nao encontrado na raiz.");
+            report.lines.add("Imagem recusada: default.xbe nao encontrado na raiz.");
             return;
         }
-        report.lines.add("XISO: default.xbe presente (" + human(xbe.size) + ").");
+        report.lines.add("Imagem: default.xbe presente (" + human(xbe.size) + ").");
         if (xbe.size != EXPECTED_XBE_SIZE) {
             report.lines.add("Aviso: tamanho do default.xbe difere do esperado para o "
                     + "Fatal Frame NTSC-U (" + EXPECTED_XBE_SIZE + " bytes).");
         }
 
         if (media == null || !media.directory) {
-            report.lines.add("XISO recusado: pasta Media/ nao encontrada na raiz.");
+            report.lines.add("Imagem recusada: pasta Media/ nao encontrada na raiz.");
             return;
         }
         long[] mediaStats = scanTree(reader, partition, media);
-        report.lines.add("XISO: Media/ presente (" + mediaStats[0] + " arquivos, "
+        report.lines.add("Imagem: Media/ presente (" + mediaStats[0] + " arquivos, "
                 + human(mediaStats[1]) + " no total).");
 
         long titleId = readTitleId(reader, partition, xbe, report);
         if (titleId >= 0) {
-            report.lines.add("XISO: title id do default.xbe = " + hex(titleId) + ".");
+            report.lines.add("Imagem: title id do default.xbe = " + hex(titleId) + ".");
             report.fatalFrameNtscU = titleId == EXPECTED_TITLE_ID
                     && xbe.size == EXPECTED_XBE_SIZE;
             if (titleId != EXPECTED_TITLE_ID) {
@@ -163,9 +166,9 @@ public final class XisoValidator {
 
         report.accepted = true;
         report.lines.add(report.fatalFrameNtscU
-                ? "XISO ACEITO: Fatal Frame 1 Xbox NTSC-U reconhecido e guardado."
-                : "XISO ACEITO estruturalmente e guardado (confira os avisos acima).");
-        report.lines.add("Proxima etapa: ligar o runtime recompilado para ler o jogo direto deste XISO. Ainda nao boota.");
+                ? "ISO/XISO ACEITO: Fatal Frame 1 Xbox NTSC-U reconhecido e guardado."
+                : "ISO/XISO ACEITO estruturalmente e guardado (confira os avisos acima).");
+        report.lines.add("Proxima etapa: ligar o runtime recompilado para ler o jogo direto desta imagem. Ainda nao boota.");
     }
 
     /** Cabecalho XBE: magic XBEH, base em 0x104, certificado em 0x118; title id no certificado +8. */
