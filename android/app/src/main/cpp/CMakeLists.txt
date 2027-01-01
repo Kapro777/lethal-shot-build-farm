@@ -82,19 +82,10 @@ else()
     message(WARNING "spike/generated/game ausente: sem codigo gerado")
 endif()
 
-# Diagnostico temporario: erro de compilacao do HLE D3D8 aparece nas
-# anotacoes do Actions (log detalhado nao e publico).
-if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
-    try_compile(LETHAL_D3D8_OK ${CMAKE_CURRENT_BINARY_DIR}/d3d8check
-        SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
-        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${LETHAL_GEN_DIR};${CMAKE_CURRENT_SOURCE_DIR}/posix;${LETHAL_SDK_DIR}/runtime"
-        COMPILE_DEFINITIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/win32_shim.h
-        OUTPUT_VARIABLE LETHAL_D3D8_LOG)
-    if(NOT LETHAL_D3D8_OK)
-        message(WARNING "D3D8 HLE nao compilou: ${LETHAL_D3D8_LOG}")
-    endif()
-endif()
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
+set_target_properties(main PROPERTIES
+    CXX_COMPILER_LAUNCHER "${CMAKE_COMMAND};-P;${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake;--"
+    LINKER_LAUNCHER "${CMAKE_COMMAND};-P;${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake;--")
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
     target_include_directories(main PRIVATE
