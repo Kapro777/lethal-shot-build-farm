@@ -39,6 +39,9 @@ else()
     message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
 endif()
 
+# Objetos dos fontes do SDK ficam fundos; no runner Windows o caminho
+# passa do limite classico sem isto.
+set(CMAKE_OBJECT_PATH_MAX 128)
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # generated/game (image_symbols.h do scan) antes do stub em posix/.
