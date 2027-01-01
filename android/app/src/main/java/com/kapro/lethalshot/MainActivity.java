@@ -3,7 +3,10 @@ package com.kapro.lethalshot;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -13,6 +16,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -27,8 +31,10 @@ import java.util.Locale;
  */
 public class MainActivity extends Activity {
     private static final int REQUEST_FOLDER = 1001;
+    private static final int REQUEST_XISO = 1002;
     private static final String PREFS = "lethalshot";
     private static final String KEY_FOLDER = "game_folder_uri";
+    private static final String KEY_XISO = "game_xiso_uri";
 
     static {
         System.loadLibrary("main");
@@ -54,8 +60,13 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
+        Button chooseXiso = new Button(this);
+        chooseXiso.setText("Escolher arquivo .xiso do jogo");
+        chooseXiso.setOnClickListener(v -> chooseXiso());
+        root.addView(chooseXiso);
+
         Button choose = new Button(this);
-        choose.setText("Escolher pasta do jogo");
+        choose.setText("Escolher pasta do jogo (extraida)");
         choose.setOnClickListener(v -> chooseFolder());
         root.addView(choose);
 
@@ -69,22 +80,37 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        log("Lethal Shot bring-up 0.1");
+        log("Lethal Shot bring-up 0.2 (pasta ou XISO)");
         log("Aparelho: " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE
                 + " (API " + Build.VERSION.SDK_INT + ")");
         log("ABI: " + String.join(", ", Build.SUPPORTED_ABIS));
         log("Nativo: " + nativeStatus());
 
-        String saved = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(KEY_FOLDER, null);
-        if (saved != null) {
-            log("Pasta do jogo salva: " + saved);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String savedXiso = prefs.getString(KEY_XISO, null);
+        String savedFolder = prefs.getString(KEY_FOLDER, null);
+        if (savedXiso != null) {
+            log("XISO salvo: " + displayName(Uri.parse(savedXiso)));
+            validateXiso(Uri.parse(savedXiso));
+        } else if (savedFolder != null) {
+            log("Pasta do jogo salva: " + savedFolder);
             log("Proxima etapa: boot do runtime recompilado a partir desta pasta.");
         } else {
-            log("Nenhuma pasta escolhida ainda.");
-            log("Toque em 'Escolher pasta do jogo' e aponte para a pasta da sua copia (default.xbe + Media).");
+            log("Nenhum jogo escolhido ainda.");
+            log("Toque em 'Escolher arquivo .xiso do jogo' e aponte para o Fatal Frame 1 Xbox NTSC-U (.xiso/.iso), ou escolha a pasta extraida (default.xbe + Media).");
         }
+    }
+
+    private void chooseXiso() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[]{"application/octet-stream", "application/x-iso9660-image"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_XISO);
     }
 
     private void chooseFolder() {
@@ -97,8 +123,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_FOLDER || resultCode != RESULT_OK || data == null) {
-            log("Selecao de pasta cancelada.");
+        if (resultCode != RESULT_OK || data == null) {
+            log("Selecao cancelada.");
+            return;
+        }
+        if (requestCode == REQUEST_XISO) {
+            Uri xisoUri = data.getData();
+            if (xisoUri == null) {
+                log("XISO invalido (sem URI).");
+                return;
+            }
+            takePersistable(xisoUri);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_XISO, xisoUri.toString()).apply();
+            log("XISO escolhido: " + displayName(xisoUri));
+            validateXiso(xisoUri);
+            return;
+        }
+        if (requestCode != REQUEST_FOLDER) {
             return;
         }
         Uri uri = data.getData();
@@ -106,19 +148,90 @@ public class MainActivity extends Activity {
             log("Pasta invalida (sem URI).");
             return;
         }
-        try {
-            getContentResolver().takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException e) {
-            log("Aviso: permissao persistente recusada: " + e.getMessage());
-        }
+        takePersistable(uri);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         prefs.edit().putString(KEY_FOLDER, uri.toString()).apply();
         log("Pasta do jogo: " + uri);
         log("Guardada. O boot a partir dela entra na proxima iteracao do runtime.");
     }
 
+    private void takePersistable(Uri uri) {
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException e) {
+            log("Aviso: permissao persistente recusada: " + e.getMessage());
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null) {
+                    return name;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Nome e so cosmetico; a validacao usa o conteudo.
+        }
+        return String.valueOf(uri.getLastPathSegment());
+    }
+
+    private void validateXiso(Uri uri) {
+        log("Validando XISO (so metadados, sem extrair nada)...");
+        new Thread(() -> {
+            XisoValidator.Report report;
+            try (ParcelFileDescriptor descriptor =
+                         getContentResolver().openFileDescriptor(uri, "r")) {
+                if (descriptor == null) {
+                    log("XISO recusado: nao consegui abrir o arquivo.");
+                    return;
+                }
+                FileInputStream stream = new FileInputStream(descriptor.getFileDescriptor());
+                XisoValidator.Reader reader = new XisoValidator.Reader() {
+                    @Override
+                    public long size() throws IOException {
+                        return descriptor.getStatSize();
+                    }
+
+                    @Override
+                    public byte[] readAt(long offset, int length) throws IOException {
+                        byte[] buffer = new byte[length];
+                        int read = 0;
+                        synchronized (stream) {
+                            stream.getChannel().position(offset);
+                            while (read < length) {
+                                int chunk = stream.read(buffer, read, length - read);
+                                if (chunk < 0) {
+                                    throw new IOException("fim de arquivo em " + (offset + read));
+                                }
+                                read += chunk;
+                            }
+                        }
+                        return buffer;
+                    }
+                };
+                report = XisoValidator.validate(reader);
+            } catch (IOException | RuntimeException e) {
+                log("XISO recusado: erro ao abrir: " + e.getMessage());
+                return;
+            }
+            for (String line : report.lines) {
+                log(line);
+            }
+            if (!report.accepted) {
+                log("Escolha outro arquivo .xiso ou a pasta extraida.");
+            }
+        }, "xiso-validate").start();
+    }
+
     private void log(String line) {
+        if (Thread.currentThread() != getMainLooper().getThread()) {
+            runOnUiThread(() -> log(line));
+            return;
+        }
         String stamp = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String entry = "[" + stamp + "] " + line + "\n";
         logView.append(entry);
