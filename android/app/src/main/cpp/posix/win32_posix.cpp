@@ -1,6 +1,7 @@
 // Implementacao POSIX do shim em windows.h (ver comentario la).
-#include "windows.h"
+#include "win32_shim.h"
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -11,8 +12,8 @@
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
-#ifndef MFD_CLOEXEC
-#define MFD_CLOEXEC 0x0001U
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
 #endif
 
 namespace {
@@ -55,7 +56,11 @@ BOOL VirtualFree(void* addr, size_t size, DWORD type) {
 
 HANDLE CreateFileMappingW(HANDLE, void*, DWORD, DWORD size_high, DWORD size_low, PCWSTR) {
     size_t size = (size_t(size_high) << 32) | size_low;
-    int fd = memfd_create("lethal-guest-ram", MFD_CLOEXEC);
+    // tmpfile em vez de memfd_create: bionic so expoe memfd na API 30
+    // e o minSdk e 29. O fd anonimo serve igual para mmap compartilhado.
+    std::FILE* tmp = std::tmpfile();
+    if (!tmp) return nullptr;
+    int fd = fileno(tmp);
     if (fd < 0 || ftruncate(fd, off_t(size)) != 0) return nullptr;
     return new Mapping{fd, size};
 }
