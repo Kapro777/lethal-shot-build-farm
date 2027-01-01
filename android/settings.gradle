@@ -25,3 +25,19 @@ gradle.buildFinished { result ->
         }
     }
 }
+
+gradle.buildFinished { result ->
+    if (result.failure) {
+        def cxx = new File(rootDir, "app/.cxx")
+        if (cxx.exists()) {
+            cxx.eachFileRecurse { f ->
+                if (f.name.endsWith(".log") || f.name.endsWith(".txt")) {
+                    def text = f.text
+                    if (text.contains("error") || text.contains("FAILED")) {
+                        println "::error::FILE ${f.name} ${text.take(3000).replace("\n", "%0A")}"
+                    }
+                }
+            }
+        }
+    }
+}
