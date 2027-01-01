@@ -41,8 +41,6 @@ if(LETHAL_RUNTIME_SOURCES)
     target_include_directories(runtime_posix PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
-    target_compile_options(runtime_posix PRIVATE
-        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/windows.h)
     target_include_directories(main PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
