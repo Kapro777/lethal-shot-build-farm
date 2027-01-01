@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        log("Lethal Shot bring-up " + BuildConfig.VERSION_NAME + " (pasta, .iso ou .xiso)");
+        log("Lethal Shot bring-up 0.4-posix-runtime (pasta, .iso ou .xiso)");
         log("Aparelho: " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE
                 + " (API " + Build.VERSION.SDK_INT + ")");
