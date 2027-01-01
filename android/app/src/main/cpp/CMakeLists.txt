@@ -54,7 +54,6 @@ if(LETHAL_RUNTIME_SOURCES)
         ${LETHAL_SDK_DIR}/runtime)
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
     target_compile_options(main PRIVATE
-        "-D__declspec(x)="
         -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/windows.h)
 endif()
 
