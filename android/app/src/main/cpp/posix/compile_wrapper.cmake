@@ -1,0 +1,22 @@
+# Launcher de compilacao: em falha, ecoa o stderr como ::error:: para
+# virar anotacao publica do Actions (o log detalhado exige login).
+set(cmd)
+set(seen_sep FALSE)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(i RANGE ${last})
+    if(seen_sep)
+        list(APPEND cmd "${CMAKE_ARGV${i}}")
+    elseif("${CMAKE_ARGV${i}}" STREQUAL "--")
+        set(seen_sep TRUE)
+    endif()
+endforeach()
+execute_process(COMMAND ${cmd}
+    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(out)
+    message(STATUS "${out}")
+endif()
+if(NOT rc EQUAL 0)
+    string(REPLACE "\n" "%0A" err_esc "${err}")
+    message(STATUS "::error::${err_esc}")
+    message(FATAL_ERROR "compile failed")
+endif()
