@@ -14,30 +14,3 @@ dependencyResolutionManagement {
 rootProject.name = "LethalShotAndroid"
 include ":app"
 
-gradle.buildFinished { result ->
-    if (result.failure) {
-        def msg = result.failure.toString().replace("\n", "%0A")
-        println "::error::GRADLE_FAILURE ${msg}"
-        def cause = result.failure.cause
-        while (cause) {
-            println "::error::CAUSE ${cause.toString().replace("\n", "%0A")}"
-            cause = cause.cause
-        }
-    }
-}
-
-gradle.buildFinished { result ->
-    if (result.failure) {
-        def cxx = new File(rootDir, "app/.cxx")
-        if (cxx.exists()) {
-            cxx.eachFileRecurse { f ->
-                if (f.name.endsWith(".log") || f.name.endsWith(".txt")) {
-                    def text = f.text
-                    if (text.contains("error") || text.contains("FAILED")) {
-                        println "::error::FILE ${f.name} ${text.take(3000).replace("\n", "%0A")}"
-                    }
-                }
-            }
-        }
-    }
-}

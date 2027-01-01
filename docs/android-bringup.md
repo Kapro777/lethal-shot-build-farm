@@ -71,7 +71,7 @@ Skin touch e conteúdo específico de outro título não são reaproveitados.
 
 Memória, threads, disco e dispatch do SDK compilam e linkam no
 `libmain.so` com shim Win32→POSIX próprio em
-`android/app/src/main/cpp/posix/` (VirtualAlloc→mmap/mprotect,
+`android/app/src/main/cpp/posix/` (header `win32_shim.h`, porque `windows.h` colide com o Windows SDK no runner; VirtualAlloc→mmap/mprotect,
 CreateFileMapping→memfd, CreateThread→pthread, ReadFile overlapped→
 pread, LoadLibrary/GetProcAddress→dlopen/dlsym com fallback
 RTLD_DEFAULT para as tabelas do código gerado linkado estaticamente).
