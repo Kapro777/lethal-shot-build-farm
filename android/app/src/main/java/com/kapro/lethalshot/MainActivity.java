@@ -19,6 +19,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -32,6 +35,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int REQUEST_FOLDER = 1001;
     private static final int REQUEST_XISO = 1002;
+    private static final int REQUEST_SAVE_LOG = 1003;
+    private static final String VERSION = "0.5-log-export";
     private static final String PREFS = "lethalshot";
     private static final String KEY_FOLDER = "game_folder_uri";
     private static final String KEY_XISO = "game_xiso_uri";
@@ -42,6 +47,7 @@ public class MainActivity extends Activity {
 
     private TextView logView;
     private ScrollView scrollView;
+    private final StringBuilder sessionLog = new StringBuilder();
 
     private native String nativeStatus();
 
@@ -70,6 +76,11 @@ public class MainActivity extends Activity {
         choose.setOnClickListener(v -> chooseFolder());
         root.addView(choose);
 
+        Button saveLog = new Button(this);
+        saveLog.setText("Salvar/compartilhar log .txt");
+        saveLog.setOnClickListener(v -> saveLog());
+        root.addView(saveLog);
+
         logView = new TextView(this);
         logView.setTextSize(13);
         logView.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -80,7 +91,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        log("Lethal Shot bring-up 0.4-posix-runtime (pasta, .iso ou .xiso)");
+        log("Lethal Shot bring-up " + VERSION + " (pasta, .iso ou .xiso)");
         log("Aparelho: " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE
                 + " (API " + Build.VERSION.SDK_INT + ")");
@@ -113,6 +124,56 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, REQUEST_XISO);
     }
 
+    private void saveLog() {
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, "lethal-shot-log-" + stamp + ".txt");
+        startActivityForResult(intent, REQUEST_SAVE_LOG);
+    }
+
+    private String buildLogExport() {
+        String generated = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(new Date());
+        StringBuilder out = new StringBuilder();
+        out.append("Lethal Shot - log de bring-up\n");
+        out.append("Gerado em: ").append(generated).append("\n");
+        out.append("Versao: ").append(VERSION).append("\n");
+        out.append("Aparelho: ").append(Build.MANUFACTURER).append(" ")
+                .append(Build.MODEL).append(" | Android ")
+                .append(Build.VERSION.RELEASE).append(" (API ")
+                .append(Build.VERSION.SDK_INT).append(")\n");
+        out.append("ABI: ").append(String.join(", ", Build.SUPPORTED_ABIS)).append("\n");
+        out.append("Nativo: ").append(nativeStatus()).append("\n");
+        out.append("\n--- Log da sessao ---\n");
+        synchronized (sessionLog) {
+            out.append(sessionLog);
+        }
+        return out.toString();
+    }
+
+    private void writeLogFile(Uri uri) {
+        String content = buildLogExport();
+        new Thread(() -> {
+            try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                if (stream == null) {
+                    log("Log nao salvo: nao consegui abrir o destino.");
+                    return;
+                }
+                try (OutputStreamWriter writer = new OutputStreamWriter(
+                        stream, StandardCharsets.UTF_8)) {
+                    writer.write(content);
+                }
+            } catch (IOException | RuntimeException e) {
+                log("Log nao salvo: " + e.getMessage());
+                return;
+            }
+            log("Log .txt salvo: " + displayName(uri)
+                    + ". Envie esse arquivo no chat.");
+        }, "log-export").start();
+    }
+
     private void chooseFolder() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -124,7 +185,17 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null) {
-            log("Selecao cancelada.");
+            log(requestCode == REQUEST_SAVE_LOG
+                    ? "Salvar log cancelado." : "Selecao cancelada.");
+            return;
+        }
+        if (requestCode == REQUEST_SAVE_LOG) {
+            Uri logUri = data.getData();
+            if (logUri == null) {
+                log("Log nao salvo: destino invalido (sem URI).");
+                return;
+            }
+            writeLogFile(logUri);
             return;
         }
         if (requestCode == REQUEST_XISO) {
@@ -234,6 +305,9 @@ public class MainActivity extends Activity {
         }
         String stamp = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         String entry = "[" + stamp + "] " + line + "\n";
+        synchronized (sessionLog) {
+            sessionLog.append(entry);
+        }
         logView.append(entry);
         scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
         File dir = getExternalFilesDir(null);

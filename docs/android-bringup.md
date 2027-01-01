@@ -86,3 +86,13 @@ Correções do print da 0.3: log mostra a versão real via BuildConfig
 perda da escolha ao instalar por cima é a assinatura debug nova a
 cada build do CI, que força desinstalar e apaga os dados do app;
 assinatura estável exige keystore em secret, decisão do dono.
+
+
+## Log exportável (0.5)
+
+O botão **Salvar/compartilhar log .txt** grava, pelo seletor do Android,
+um arquivo `lethal-shot-log-AAAAMMDD-HHMMSS.txt` com versão, aparelho,
+Android/ABI, estado nativo e todo o log da sessão, incluindo a validação
+do ISO/XISO. O arquivo contém só metadados e linhas de diagnóstico, sem
+conteúdo do jogo, e pode ser enviado direto no chat em vez de print. O log
+na tela e o `bringup.log` interno continuam existindo.
