@@ -1,9 +1,15 @@
-name: lethal-spike
+name: lethal-android
 
-# Spike manual: XboxXBE-Recomp sobre o XBE do Michel.
-# Roda na build-farm para reusar os secrets existentes (sem secret novo).
-# Nenhum artefato derivado e publicado nesta repo publica: so log resumido.
+# Bring-up Android: prova scan+recompilacao (Windows) e compila o APK
+# arm64 shell. APK derivado nunca vira artefato publico: sai so para a
+# store privada (BUILDS_REPO) via PAT existente. Sem cache.
 "on":
+  push:
+    branches: [android/bringup]
+    paths:
+      - 'android/**'
+      - 'spike/**'
+      - '.github/workflows/lethal-android.yml'
   workflow_dispatch:
     inputs:
       sdk_ref:
@@ -15,17 +21,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: lethal-spike
+  group: lethal-android
   cancel-in-progress: false
 
 jobs:
-  spike:
+  android:
     runs-on: windows-2022
     timeout-minutes: 180
     env:
       XBE_REPO: ${{ secrets.XBE_REPO }}
+      BUILDS_REPO: ${{ secrets.BUILDS_REPO }}
     steps:
-      - name: Checkout build-farm (workflow + spike)
+      - name: Checkout build-farm
         uses: actions/checkout@v4
         with:
           path: farm
@@ -43,13 +50,13 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path farm/spike/sdk/xdk/4721/signatures.toml)) {
-            throw "SDK sem xdk/4721/signatures.toml: xbe_symbols vai parar"
+            throw "SDK sem xdk/4721/signatures.toml"
           }
           if (-not (Test-Path farm/spike/sdk/xdk/4721/layout.toml)) {
             throw "SDK sem xdk/4721/layout.toml"
           }
 
-      - name: Buscar default.xbe da store privada (secret existente)
+      - name: Buscar default.xbe da store privada
         shell: pwsh
         env:
           TOKEN: ${{ secrets.PORT_BUILD_PAT }}
@@ -62,46 +69,56 @@ jobs:
           Write-Host "default.xbe: $len bytes"
           if ($len -ne 1773568) { throw "tamanho inesperado: $len" }
 
-      - name: Scan + recompilar + compilar (Release, um shell so)
+      - name: Scan + recompilar (prova Windows, sem artefato)
         shell: cmd
         working-directory: farm/spike
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
           set "VS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise"
           set "PATH=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%VS%\VC\Tools\Llvm\x64\bin;%PATH%"
-          clang++ --version || exit /b 1
-          cmake --version || exit /b 1
-          echo == scan de simbolos ==
           cmake --preset release -DGAME_XBE=default.xbe || exit /b 1
           cmake --build out/build/release --target symbols || exit /b 1
           findstr /b /c:"title" /c:"entry" /c:"xdk" /c:"partitions" config\game.toml
-          echo == recompilar e compilar ==
           cmake --build out/build/release || exit /b 1
 
-      - name: Resumo (sem artefato derivado)
-        shell: pwsh
-        working-directory: farm/spike
-        run: |
-          $exe = Get-ChildItem out/build/release/*.exe | Select-Object -First 1
-          if (-not $exe) { throw "nenhum exe gerado" }
-          Write-Host ("exe: {0} {1} bytes" -f $exe.Name, $exe.Length)
-          $gen = Get-ChildItem generated/game -Filter *.cpp
-          Write-Host ("arquivos gerados: {0}" -f $gen.Count)
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-      - name: Smoke bounded 60s (so resumo no log)
-        if: always()
-        continue-on-error: true
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Android SDK/NDK/CMake
         shell: pwsh
-        working-directory: farm/spike
         run: |
-          $exe = Get-ChildItem out/build/release/*.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { Write-Host "smoke: sem exe"; exit 0 }
-          Copy-Item assets/default.xbe out/build/release/ -ErrorAction SilentlyContinue
-          $p = Start-Process $exe.FullName -WorkingDirectory out/build/release -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host "smoke: vivo apos 60s (kill)" }
-          else { Write-Host ("smoke: saiu com codigo {0}" -f $p.ExitCode) }
-          Get-ChildItem out/build/release/*.log -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host ("log {0}: {1} bytes" -f $_.Name, $_.Length)
-            Select-String -Path $_.FullName -Pattern "Media|Swap|Present|LayoutMissing|missing|trap" |
-              Select-Object -First 20 | ForEach-Object { $_.Line }
+          $sdk = "$env:ANDROID_HOME"
+          if (-not $sdk) { $sdk = "$env:LOCALAPPDATA\Android\Sdk" }
+          $manager = Join-Path $sdk "cmdline-tools\latest\bin\sdkmanager.bat"
+          if (-not (Test-Path $manager)) {
+            $manager = (Get-ChildItem -Recurse -Filter sdkmanager.bat $sdk | Select-Object -First 1).FullName
           }
+          Write-Host "sdkmanager: $manager"
+          echo "y" | & $manager "platforms;android-34" "build-tools;34.0.0" "ndk;28.2.13676358" "cmake;3.31.6"
+
+      - name: Compilar APK arm64 (shell bring-up)
+        shell: pwsh
+        working-directory: farm/android
+        run: |
+          gradle assembleDebug --stacktrace
+          $apk = Get-ChildItem app/build/outputs/apk/debug/*.apk | Select-Object -First 1
+          if (-not $apk) { throw "nenhum APK gerado" }
+          Write-Host ("APK: {0} {1} bytes" -f $apk.Name, $apk.Length)
+
+      - name: Publicar APK somente na store privada
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PORT_BUILD_PAT }}
+        run: |
+          $apk = Get-ChildItem farm/android/app/build/outputs/apk/debug/*.apk | Select-Object -First 1
+          $tag = "android-${{ github.run_id }}"
+          gh release create $tag $apk.FullName --repo $env:BUILDS_REPO --title "Lethal Shot Android bring-up $tag" --notes "APK pessoal de bring-up. Sem assets do jogo; aponte para a pasta da sua copia."
+          Write-Host "publicado na store privada: $tag"
