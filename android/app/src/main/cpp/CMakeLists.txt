@@ -23,7 +23,17 @@ if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
         ${LETHAL_SDK_DIR}/runtime/core/log.cpp
         ${LETHAL_SDK_DIR}/runtime/core/inflate.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/ordinals.cpp
-        ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp)
+        ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/memory.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/threads.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/disc.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/state.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/objects.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/guest_time.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/rtl.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp
+        ${LETHAL_SDK_DIR}/runtime/cpu/dispatch.cpp
+        posix/win32_posix.cpp)
     message(STATUS "XboxXBE-Recomp runtime subset: ${LETHAL_SDK_DIR}")
 else()
     message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
@@ -36,6 +46,8 @@ if(LETHAL_RUNTIME_SOURCES)
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
+    target_compile_options(main PRIVATE
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/windows.h)
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
