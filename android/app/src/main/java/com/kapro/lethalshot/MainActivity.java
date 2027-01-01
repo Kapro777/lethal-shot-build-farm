@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FOLDER = 1001;
     private static final int REQUEST_XISO = 1002;
     private static final int REQUEST_SAVE_LOG = 1003;
-    private static final String VERSION = "0.9-safe-mode";
+    private static final String VERSION = "0.10-partition0";
     private static final String PREFS = "lethalshot";
     private static final String KEY_FOLDER = "game_folder_uri";
     private static final String KEY_XISO = "game_xiso_uri";

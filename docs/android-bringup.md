@@ -141,3 +141,18 @@ errno/strerror e numero do fd, sem caminho real nem conteudo do jogo.
 
 ## Modo seguro anti-loop (0.9)
 A 0.8 crashou no aparelho ao escolher o ISO e o boot automatico com ISO salvo impedia reabrir. A 0.9 nunca boota automaticamente: validar o ISO so habilita o botao manual de boot. Antes do boot grava marcador persistente; se o processo morrer, a proxima abertura entra em modo seguro, mostra log do runtime e crash.log (sinal, fault_addr, frames) e permite exportar o .txt sem bootar. Handler nativo captura SIGSEGV/SIGBUS/SIGABRT/SIGILL/SIGFPE.
+
+## Filesystem guest / partition0 (0.10)
+Log .txt do Edge 30 na 0.9: boot[iso] OK, guest space, title/entry,
+libs XDK 4721, dispatch 5172 funcoes, kernel imports 0 missing, entry
+thread retorna, thread principal abre CdRom0, links D/T/U, TitleMeta/
+Image, XeLoadSection, depois `missing \Device\Harddisk0\partition0`,
+HalReturnToFirmware(2) e Exit(0). Modo seguro funcionou. Causa: a
+XAPILIB recompilada monta a utility drive lendo a tabela de particoes
+em partition0, device que o files.cpp do SDK nao mapeia (so 1..5), e
+o HLE xapi.cpp do SDK nao estava linkado no Android. Correcao: linkar
+runtime/xdk/xapi.cpp (XMountUtilityDrive cria Z: em Partition5 sem ler
+tabela; XInitDevices/XInput* com nenhum pad), compilar copia patchada
+de files.cpp com partition0/6/7 mapeadas para pastas do app e criar
+E:\TDATA\54430004 e E:\UDATA\54430004 antes do entry. Boot continua
+manual, com modo seguro e crash log.

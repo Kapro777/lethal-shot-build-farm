@@ -23,6 +23,7 @@
 #include "kernel/disc.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
+#include "core/input.h"
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -53,6 +54,12 @@ const GameInfo kGame = {
 };
 }  // namespace app
 namespace dsound { uint32_t AudioFlags() { return 0; } }
+// Sem controle ainda: XAPI HLE ve nenhum pad conectado (XInitDevices
+// zera os registros e XInputOpen nao e chamado pelo guest sem pad).
+namespace input {
+Pad Poll(int) { return {}; }
+void Rumble(int, uint16_t, uint16_t) {}
+}  // namespace input
 namespace xnet { void CloseSockets() {} }
 namespace dispatch { bool Load(const std::filesystem::path& dll); }
 
@@ -208,6 +215,16 @@ Java_com_kapro_lethalshot_MainActivity_nativeBoot(JNIEnv* env, jobject, jint fd,
     out += "\n" + Stage("iso", true, "montado, default.xbe lido (" +
                         std::to_string(xbe.size()) + " bytes)");
     kernel::MountDisc(std::move(disc));
+    // Filesystem guest: E:\\TDATA e E:\\UDATA do titulo precisam existir
+    // antes do entry, como no console; MountDefaults cria as raizes
+    // C/E/X/Y/Z e partition0/6/7.
+    {
+        std::error_code ec;
+        for (const char* sub : {"E/TDATA/54430004", "E/UDATA/54430004",
+                                "C", "X", "Y", "Z", "partition0", "F", "G"})
+            std::filesystem::create_directories(
+                std::filesystem::path(data_dir) / sub, ec);
+    }
     bool ok = kernel::Boot(std::move(xbe), "default.xbe", data_dir + "/game", data_dir);
     out += "\n" + Stage("entry", ok, ok ? "thread do guest iniciada; arquivos abertos aparecem no log do runtime"
                                         : "kernel::Boot recusou, detalhe no log do runtime");

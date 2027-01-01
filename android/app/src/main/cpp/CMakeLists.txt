@@ -14,6 +14,23 @@ get_filename_component(LETHAL_SDK_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/sdk ABSOLUTE)
 set(LETHAL_RUNTIME_SOURCES)
 if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
+    # files.cpp do SDK mapeia partition1..5, mas a XAPILIB recompilada
+    # abre \Device\Harddisk0\partition0 para ler a tabela de particoes
+    # ao montar a utility drive; sem o device ela pede para sair
+    # (HalReturnToFirmware). Compilamos uma copia com partition0/6/7
+    # mapeadas para pastas do app, sem tocar no checkout do SDK.
+    file(READ ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp LETHAL_FILES_CPP)
+    string(REPLACE
+        "g_devices[\"\\\\DEVICE\\\\HARDDISK0\\\\PARTITION1\"] = d / \"E\";"
+        "g_devices[\"\\\\DEVICE\\\\HARDDISK0\\\\PARTITION0\"] = d / \"partition0\";\n    g_devices[\"\\\\DEVICE\\\\HARDDISK0\\\\PARTITION1\"] = d / \"E\";\n    g_devices[\"\\\\DEVICE\\\\HARDDISK0\\\\PARTITION6\"] = d / \"F\";\n    g_devices[\"\\\\DEVICE\\\\HARDDISK0\\\\PARTITION7\"] = d / \"G\";"
+        LETHAL_FILES_CPP "${LETHAL_FILES_CPP}")
+    if(NOT LETHAL_FILES_CPP MATCHES "PARTITION0")
+        message(FATAL_ERROR "patch partition0 nao aplicou em files.cpp do SDK")
+    endif()
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/patched)
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/patched/files.cpp "${LETHAL_FILES_CPP}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp)
     set(LETHAL_RUNTIME_SOURCES
         ${LETHAL_SDK_DIR}/runtime/core/log.cpp
         ${LETHAL_SDK_DIR}/runtime/core/inflate.cpp
@@ -26,8 +43,7 @@ if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
         ${LETHAL_SDK_DIR}/runtime/kernel/objects.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/guest_time.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/rtl.cpp
-        ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp
-        ${LETHAL_SDK_DIR}/runtime/kernel/disc.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/patched/files.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/boot.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/xboxkrnl.cpp
         ${LETHAL_SDK_DIR}/runtime/cpu/dispatch.cpp
@@ -44,6 +60,13 @@ endif()
 get_filename_component(LETHAL_GEN_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/generated/game ABSOLUTE)
 file(GLOB LETHAL_GEN_SOURCES ${LETHAL_GEN_DIR}/*.cpp)
+if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
+    # HLE da XAPI do SDK: XMountUtilityDrive/XInitDevices/XInput*
+    # substituem a biblioteca recompilada, que abriria partition0 para
+    # ler a tabela de particoes e sairia sem ela. Precisa do
+    # image_symbols.h real do codigo gerado, por isso so com GEN.
+    list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp)
+endif()
 if(LETHAL_GEN_SOURCES)
     message(STATUS "codigo gerado linkado: ${LETHAL_GEN_DIR}")
 else()
@@ -52,10 +75,11 @@ endif()
 
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
+    # GEN antes de posix: image_symbols.h real vence o stub de posix/
     target_include_directories(main PRIVATE
+        ${LETHAL_GEN_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
-        ${LETHAL_SDK_DIR}/runtime
-        ${LETHAL_GEN_DIR})
+        ${LETHAL_SDK_DIR}/runtime)
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
     target_compile_options(main PRIVATE
         -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/win32_shim.h -UNDEBUG)
