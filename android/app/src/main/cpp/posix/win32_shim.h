@@ -132,3 +132,6 @@ static inline int MessageBoxW(void*, const wchar_t*, const wchar_t*, unsigned) {
 #define MB_ICONERROR 0x10
 #define MB_TOPMOST 0x40000
 #endif
+
+struct SYSTEMTIME { unsigned short wYear=2027,wMonth=1,wDayOfWeek=0,wDay=1,wHour=0,wMinute=0,wSecond=0,wMilliseconds=0; };
+static inline void GetLocalTime(SYSTEMTIME*) {}

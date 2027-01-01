@@ -70,6 +70,10 @@ if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
     # image_symbols.h real do codigo gerado, por isso so com GEN.
     list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp
         ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
+        ${LETHAL_SDK_DIR}/runtime/gpu/texture.cpp
+        ${LETHAL_SDK_DIR}/runtime/gpu/vertex.cpp
+        ${LETHAL_SDK_DIR}/runtime/gpu/shaders.cpp
+        ${LETHAL_SDK_DIR}/runtime/gpu/capture.cpp
         null_backend.cpp)
 endif()
 if(LETHAL_GEN_SOURCES)
