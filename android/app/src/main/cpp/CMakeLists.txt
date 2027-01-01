@@ -44,6 +44,8 @@ endif()
 set(CMAKE_OBJECT_PATH_MAX 128)
 set(CMAKE_CXX_COMPILER_LAUNCHER
     ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --)
+set(CMAKE_CXX_LINKER_LAUNCHER
+    ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --)
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # generated/game (image_symbols.h do scan) antes do stub em posix/.
