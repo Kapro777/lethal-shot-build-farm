@@ -13,6 +13,15 @@
 #include "core/inflate.h"
 #include "core/log.h"
 #include "kernel/crypto.h"
+#include "kernel/memory.h"
+#include <filesystem>
+
+// kernel/boot.cpp e Windows-only; o host Android define o que os
+// modulos linkados precisam dele.
+namespace kernel { uint8_t* g_base = nullptr; }
+namespace app {
+std::filesystem::path ExeDir() { return std::filesystem::current_path(); }
+}  // namespace app
 
 namespace {
 // SHA-1("abc") conhecido; prova que o codigo do runtime roda, nao so linka.
@@ -28,7 +37,13 @@ bool RuntimeSelfTest() {
     if (std::memcmp(digest, kAbcSha1, sizeof(digest)) != 0) return false;
     std::vector<uint8_t> out;
     const uint8_t empty_zlib[] = {0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01};
-    return core::Inflate(empty_zlib, sizeof(empty_zlib), out) && out.empty();
+    if (!core::Inflate(empty_zlib, sizeof(empty_zlib), out) || !out.empty()) return false;
+    // Memoria guest: reserva 4 GB, commit e escrita/leitura reais.
+    if (!mem::Init() || !mem::Base()) return false;
+    kernel::g_base = mem::Base();
+    if (!mem::Commit(0x00010000, 0x1000)) return false;
+    kernel::g_base[0x00010000] = 0x42;
+    return kernel::g_base[0x00010000] == 0x42 && mem::IsCommitted(0x00010000);
 }
 }  // namespace
 #endif
@@ -41,7 +56,7 @@ Java_com_kapro_lethalshot_MainActivity_nativeStatus(JNIEnv* env, jobject) {
                         "runtime XboxXBE-Recomp arm64 linkado, autoteste %s",
                         ok ? "OK" : "FALHOU");
     return env->NewStringUTF(ok
-        ? "libmain.so arm64 OK | runtime XboxXBE-Recomp linkado (log/inflate/kernel/crypto) e autoteste OK | boot ainda nao"
+        ? "libmain.so arm64 OK | runtime XboxXBE-Recomp linkado (memoria/threads/disco/dispatch via shim POSIX) e autoteste OK | boot ainda nao"
         : "libmain.so arm64 OK | runtime linkado mas autoteste FALHOU | boot ainda nao");
 #else
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "libmain.so carregada (shell sem runtime)");

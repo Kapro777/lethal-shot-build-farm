@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        log("Lethal Shot bring-up 0.2 (pasta, .iso ou .xiso)");
+        log("Lethal Shot bring-up " + BuildConfig.VERSION_NAME + " (pasta, .iso ou .xiso)");
         log("Aparelho: " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE
                 + " (API " + Build.VERSION.SDK_INT + ")");
@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
             }
             takePersistable(xisoUri);
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString(KEY_XISO, xisoUri.toString()).apply();
+                    .putString(KEY_XISO, xisoUri.toString()).commit();
             log("Arquivo escolhido: " + displayName(xisoUri));
             validateXiso(xisoUri);
             return;
@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
         }
         takePersistable(uri);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        prefs.edit().putString(KEY_FOLDER, uri.toString()).apply();
+        prefs.edit().putString(KEY_FOLDER, uri.toString()).commit();
         log("Pasta do jogo: " + uri);
         log("Guardada. O boot a partir dela entra na proxima iteracao do runtime.");
     }

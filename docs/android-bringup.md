@@ -66,3 +66,23 @@ XboxXBE-Recomp (TGP482, MIT), Black-Android (Rangga Casper, MIT) pela
 camada Android de referência, SDL (zlib), glslang, Dear ImGui, toml++ e
 Zydis quando entrarem. Sem afiliação com os donos do jogo ou do Xbox.
 Skin touch e conteúdo específico de outro título não são reaproveitados.
+
+## Etapa POSIX (0.4)
+
+Memória, threads, disco e dispatch do SDK compilam e linkam no
+`libmain.so` com shim Win32→POSIX próprio em
+`android/app/src/main/cpp/posix/` (VirtualAlloc→mmap/mprotect,
+CreateFileMapping→memfd, CreateThread→pthread, ReadFile overlapped→
+pread, LoadLibrary/GetProcAddress→dlopen/dlsym com fallback
+RTLD_DEFAULT para as tabelas do código gerado linkado estaticamente).
+Junto entram state/objects/guest_time/rtl/files do kernel;
+`boot.cpp` (janela Windows) fica fora, com `kernel::g_base` e
+`app::ExeDir` definidos no host Android. Autoteste no aparelho:
+reserva dos 4 GB guest, commit e escrita/leitura reais. Ainda não
+boota: falta ligar o código gerado e o boot até abrir arquivos do ISO.
+
+Correções do print da 0.3: log mostra a versão real via BuildConfig
+(antes texto fixo "0.2"); escolha do ISO gravada com `commit()`. A
+perda da escolha ao instalar por cima é a assinatura debug nova a
+cada build do CI, que força desinstalar e apaga os dados do app;
+assinatura estável exige keystore em secret, decisão do dono.
