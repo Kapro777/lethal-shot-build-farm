@@ -36,16 +36,20 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FOLDER = 1001;
     private static final int REQUEST_XISO = 1002;
     private static final int REQUEST_SAVE_LOG = 1003;
-    private static final String VERSION = "0.7-generated-boot";
+    private static final String VERSION = "0.9-safe-mode";
     private static final String PREFS = "lethalshot";
     private static final String KEY_FOLDER = "game_folder_uri";
     private static final String KEY_XISO = "game_xiso_uri";
+    private static final String KEY_BOOTING = "boot_in_progress";
 
     static {
         System.loadLibrary("main");
     }
 
     private TextView logView;
+    private Button bootButton;
+    private Uri acceptedXiso;
+    private boolean safeMode;
     private ScrollView scrollView;
     private final StringBuilder sessionLog = new StringBuilder();
 
@@ -83,6 +87,14 @@ public class MainActivity extends Activity {
         saveLog.setOnClickListener(v -> saveLog());
         root.addView(saveLog);
 
+        bootButton = new Button(this);
+        bootButton.setText("Tentar boot do jogo (manual)");
+        bootButton.setEnabled(false);
+        bootButton.setOnClickListener(v -> {
+            if (acceptedXiso != null) bootFromIso(acceptedXiso);
+        });
+        root.addView(bootButton);
+
         logView = new TextView(this);
         logView.setTextSize(13);
         logView.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -99,6 +111,19 @@ public class MainActivity extends Activity {
                 + " (API " + Build.VERSION.SDK_INT + ")");
         log("ABI: " + String.join(", ", Build.SUPPORTED_ABIS));
         log("Nativo: " + nativeStatus());
+        SharedPreferences bootPrefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        safeMode = bootPrefs.getBoolean(KEY_BOOTING, false);
+        if (safeMode) {
+            bootPrefs.edit().putBoolean(KEY_BOOTING, false).commit();
+            log("MODO SEGURO: sessao anterior terminou durante o boot (crash provavel).");
+            log("Nenhum boot automatico nesta abertura. Gere o log .txt e envie no chat.");
+            log("Para tentar de novo, escolha o ISO e toque em 'Tentar boot do jogo (manual)'.");
+        }
+        String crash = readCrashLog();
+        if (!crash.isEmpty()) {
+            log("Crash nativo da sessao anterior:");
+            for (String line : crash.split("\n")) log("crash| " + line);
+        }
         String previous = nativeBootLog(getFilesDir().getAbsolutePath());
         if (previous != null && !previous.isEmpty()) {
             log("Log do runtime da sessao anterior (boot):");
@@ -302,13 +327,19 @@ public class MainActivity extends Activity {
             if (!report.accepted) {
                 log("Escolha outro arquivo .iso/.xiso ou a pasta extraida.");
             } else {
-                bootFromIso(uri);
+                acceptedXiso = uri;
+                runOnUiThread(() -> bootButton.setEnabled(true));
+                log("ISO pronto. Boot NAO automatico: toque em 'Tentar boot do jogo (manual)' quando quiser.");
+                log("Se crashar, reabra o app: ele entra em modo seguro sem bootar e o log .txt traz o crash.");
             }
         }, "xiso-validate").start();
     }
 
     private void bootFromIso(Uri uri) {
-        log("Boot: iniciando runtime com codigo gerado a partir deste ISO...");
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_BOOTING, true).commit();
+        runOnUiThread(() -> bootButton.setEnabled(false));
+        log("Boot manual: iniciando runtime com codigo gerado a partir deste ISO...");
         new Thread(() -> {
             try (ParcelFileDescriptor descriptor =
                          getContentResolver().openFileDescriptor(uri, "r")) {
@@ -333,8 +364,22 @@ public class MainActivity extends Activity {
             } else {
                 for (String line : runtime.split("\n")) log("runtime| " + line);
             }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_BOOTING, false).commit();
+            log("Boot sobreviveu a janela de 20 s; marcador anti-loop limpo.");
             log("Gere o log .txt e envie no chat.");
         }, "guest-boot").start();
+    }
+
+    private String readCrashLog() {
+        File file = new File(getFilesDir(), "crash.log");
+        if (!file.exists()) return "";
+        try {
+            byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+            return new String(bytes, StandardCharsets.UTF_8).trim();
+        } catch (IOException | RuntimeException e) {
+            return "crash.log ilegivel: " + e.getMessage();
+        }
     }
 
     private void log(String line) {

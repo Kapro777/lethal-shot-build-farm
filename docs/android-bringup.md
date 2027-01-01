@@ -138,3 +138,6 @@ caminho. Correcao no shim POSIX: `CreateFileW` reconhece
 `/proc/self/fd/N` e faz `F_DUPFD_CLOEXEC` do fd ja concedido, sem
 reabrir pelo caminho; falhas gravam errno e a etapa boot[iso] reporta
 errno/strerror e numero do fd, sem caminho real nem conteudo do jogo.
+
+## Modo seguro anti-loop (0.9)
+A 0.8 crashou no aparelho ao escolher o ISO e o boot automatico com ISO salvo impedia reabrir. A 0.9 nunca boota automaticamente: validar o ISO so habilita o botao manual de boot. Antes do boot grava marcador persistente; se o processo morrer, a proxima abertura entra em modo seguro, mostra log do runtime e crash.log (sinal, fault_addr, frames) e permite exportar o .txt sem bootar. Handler nativo captura SIGSEGV/SIGBUS/SIGABRT/SIGILL/SIGFPE.

@@ -7,6 +7,11 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <csignal>
+#include <cstdio>
+#include <fcntl.h>
+#include <unistd.h>
+#include <unwind.h>
 
 #define LOG_TAG "LETHALSHOT"
 
@@ -108,6 +113,47 @@ Java_com_kapro_lethalshot_MainActivity_nativeStatus(JNIEnv* env, jobject) {
 }
 
 #ifdef LETHAL_RUNTIME_LINKED
+
+namespace {
+char g_crash_path[512] = {};
+struct Frame { void* pcs[32]; int n; };
+_Unwind_Reason_Code CollectFrame(_Unwind_Context* ctx, void* arg) {
+    auto* f = static_cast<Frame*>(arg);
+    uintptr_t pc = _Unwind_GetIP(ctx);
+    if (pc && f->n < 32) f->pcs[f->n++] = reinterpret_cast<void*>(pc);
+    return _URC_NO_REASON;
+}
+void CrashHandler(int sig, siginfo_t* info, void*) {
+    int fd = ::open(g_crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) {
+        char buf[256];
+        int len = std::snprintf(buf, sizeof(buf),
+            "sinal %d (%s) fault_addr %p si_code %d\n", sig,
+            sig == SIGSEGV ? "SIGSEGV" : sig == SIGBUS ? "SIGBUS" :
+            sig == SIGABRT ? "SIGABRT" : sig == SIGILL ? "SIGILL" : "outro",
+            info ? info->si_addr : nullptr, info ? info->si_code : 0);
+        if (len > 0) { ssize_t w = ::write(fd, buf, size_t(len)); (void)w; }
+        Frame f{}; _Unwind_Backtrace(CollectFrame, &f);
+        for (int i = 0; i < f.n; i++) {
+            len = std::snprintf(buf, sizeof(buf), "frame %d pc %p\n", i, f.pcs[i]);
+            if (len > 0) { ssize_t w = ::write(fd, buf, size_t(len)); (void)w; }
+        }
+        ::fsync(fd); ::close(fd);
+    }
+    std::signal(sig, SIG_DFL);
+    ::raise(sig);
+}
+void InstallCrashHandler(const std::string& data_dir) {
+    std::snprintf(g_crash_path, sizeof(g_crash_path), "%s/crash.log", data_dir.c_str());
+    struct sigaction sa{};
+    sa.sa_sigaction = CrashHandler;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    for (int sig : {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE})
+        sigaction(sig, &sa, nullptr);
+}
+}  // namespace
+
 namespace {
 std::atomic<bool> g_boot_started{false};
 std::string g_boot_log_path;
@@ -129,6 +175,7 @@ Java_com_kapro_lethalshot_MainActivity_nativeBoot(JNIEnv* env, jobject, jint fd,
     if (raw) env->ReleaseStringUTFChars(data_dir_j, raw);
     if (g_boot_started.exchange(true))
         return env->NewStringUTF("boot[host] ja iniciado neste processo; feche e reabra o app para tentar de novo");
+    InstallCrashHandler(data_dir);
     logx::Init(data_dir + "/logs", "lethalshot", false);
     g_boot_log_path = logx::Path();
     std::string out = Stage("host", true, "log do runtime em logs/lethalshot_*.log");
