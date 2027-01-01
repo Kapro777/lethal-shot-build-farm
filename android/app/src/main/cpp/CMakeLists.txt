@@ -67,3 +67,5 @@ target_link_libraries(main android log vulkan dl)
 # Etapa 0.4: shim POSIX linkado (ver posix/).
 # diagnostico CI
 # diagnostico 2
+
+add_dependencies(main runtime_posix)
