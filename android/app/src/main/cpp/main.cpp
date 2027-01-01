@@ -1,13 +1,51 @@
-// Host nativo minimo do bring-up. Reporta o estado real da etapa:
-// shell Android pronto, runtime recompilado ainda nao linkado.
+// Host nativo do bring-up. Reporta o estado real da etapa e, quando o
+// subconjunto portatil do runtime XboxXBE-Recomp esta linkado, exercita
+// crypto/inflate/log dele para provar execucao arm64 no aparelho.
 #include <jni.h>
 #include <android/log.h>
+#include <cstdint>
+#include <cstring>
+#include <vector>
 
 #define LOG_TAG "LETHALSHOT"
 
+#ifdef LETHAL_RUNTIME_LINKED
+#include "core/inflate.h"
+#include "core/log.h"
+#include "kernel/crypto.h"
+
+namespace {
+// SHA-1("abc") conhecido; prova que o codigo do runtime roda, nao so linka.
+bool RuntimeSelfTest() {
+    uint8_t ctx[128] = {};
+    uint8_t digest[20] = {};
+    static const uint8_t kAbcSha1[20] = {
+        0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e,
+        0x25, 0x71, 0x78, 0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d};
+    crypto::ShaInit(ctx);
+    crypto::ShaUpdate(ctx, reinterpret_cast<const uint8_t*>("abc"), 3);
+    crypto::ShaFinal(ctx, digest);
+    if (std::memcmp(digest, kAbcSha1, sizeof(digest)) != 0) return false;
+    std::vector<uint8_t> out;
+    const uint8_t empty_zlib[] = {0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01};
+    return core::Inflate(empty_zlib, sizeof(empty_zlib), out) && out.empty();
+}
+}  // namespace
+#endif
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_kapro_lethalshot_MainActivity_nativeStatus(JNIEnv* env, jobject) {
-    __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "libmain.so carregada (shell bring-up)");
+#ifdef LETHAL_RUNTIME_LINKED
+    const bool ok = RuntimeSelfTest();
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+                        "runtime XboxXBE-Recomp arm64 linkado, autoteste %s",
+                        ok ? "OK" : "FALHOU");
+    return env->NewStringUTF(ok
+        ? "libmain.so arm64 OK | runtime XboxXBE-Recomp linkado (log/inflate/kernel/crypto) e autoteste OK | boot ainda nao"
+        : "libmain.so arm64 OK | runtime linkado mas autoteste FALHOU | boot ainda nao");
+#else
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "libmain.so carregada (shell sem runtime)");
     return env->NewStringUTF(
-        "libmain.so arm64 OK | shell bring-up | runtime XboxXBE-Recomp: proxima iteracao");
+        "libmain.so arm64 OK | shell bring-up sem runtime (spike/sdk ausente no build)");
+#endif
 }

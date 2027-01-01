@@ -37,6 +37,23 @@ mantendo o código gerado linkado estaticamente no `libmain.so`:
 Provas em ordem: ferramenta → runtime arm64 (objetos) → `libmain.so`
 sem jogo → código gerado → boot com assets no aparelho.
 
+## Prova no aparelho (2027-01-01)
+
+Motorola Edge 30, Android 14, app 0.2: `Fatal Frame (USA).iso`
+(1.434.189.824 bytes) reconhecido pelo conteúdo como XISO/XDVDFS,
+`default.xbe` presente, `Media/` com 1829 arquivos/1.3 GB, title id
+`0x54430004`, log "ISO/XISO ACEITO". Cópia certa confirmada no cliente
+real; shell ainda não boota.
+
+## Etapa runtime arm64 (0.3)
+
+O `libmain.so` passa a compilar e linkar estaticamente o subconjunto
+portátil do runtime do SDK fixado (core/log, core/inflate,
+kernel/ordinals, kernel/crypto), com autoteste SHA-1/inflate executado
+no aparelho e reportado no log. Memória, threads, disco e dispatch do
+SDK ainda são Windows-only e são o próximo bloco de patches POSIX;
+código gerado e boot continuam pendentes, sem promessa de menu.
+
 ## Assets
 
 O CI só tem o executável. Loading/gameplay exigem a árvore `Media/` da

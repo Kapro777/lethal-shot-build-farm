@@ -4,11 +4,32 @@ project(lethalshot_android LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# libmain.so: host Android. Nesta etapa e o shell de bring-up
-# (status/log); runtime XboxXBE-Recomp + codigo gerado entram aqui
-# nas proximas iteracoes, linkados estaticamente como no modelo
-# provado pelo Black-Android (MIT), nunca como DLL de primeiro start.
-add_library(main SHARED main.cpp)
+# libmain.so: host Android. O workflow lethal-android faz checkout do
+# XboxXBE-Recomp fixado em spike/sdk antes do Gradle; quando presente,
+# compilamos para arm64 o subconjunto portatil do runtime (log, inflate,
+# ordinais do kernel e crypto) e linkamos estaticamente no libmain.so.
+# E a primeira prova runtime-arm64 -> libmain.so; memoria/threads/disc/
+# dispatch ainda sao Windows-only no SDK e entram com patches POSIX
+# proprios nas proximas iteracoes. Sem SDK (build local), shell puro.
+get_filename_component(LETHAL_SDK_DIR
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/sdk ABSOLUTE)
+set(LETHAL_RUNTIME_SOURCES)
+if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
+    set(LETHAL_RUNTIME_SOURCES
+        ${LETHAL_SDK_DIR}/runtime/core/log.cpp
+        ${LETHAL_SDK_DIR}/runtime/core/inflate.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/ordinals.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp)
+    message(STATUS "XboxXBE-Recomp runtime subset: ${LETHAL_SDK_DIR}")
+else()
+    message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
+endif()
+
+add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
+if(LETHAL_RUNTIME_SOURCES)
+    target_include_directories(main PRIVATE ${LETHAL_SDK_DIR}/runtime)
+    target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
+endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
 target_link_options(main PRIVATE -Wl,-z,max-page-size=16384)
