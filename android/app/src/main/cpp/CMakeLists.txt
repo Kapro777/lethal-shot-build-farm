@@ -27,15 +27,31 @@ if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
         ${LETHAL_SDK_DIR}/runtime/kernel/memory.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/threads.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/disc.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/state.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/objects.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/guest_time.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/rtl.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp
+        ${LETHAL_SDK_DIR}/runtime/cpu/dispatch.cpp
         posix/win32_posix.cpp)
     message(STATUS "XboxXBE-Recomp runtime subset: ${LETHAL_SDK_DIR}")
 else()
     message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
 endif()
 
-add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
+add_library(runtime_posix OBJECT ${LETHAL_RUNTIME_SOURCES})
+add_library(main SHARED main.cpp
+    ${LETHAL_SDK_DIR}/runtime/core/log.cpp
+    ${LETHAL_SDK_DIR}/runtime/core/inflate.cpp
+    ${LETHAL_SDK_DIR}/runtime/kernel/ordinals.cpp
+    ${LETHAL_SDK_DIR}/runtime/kernel/crypto.cpp)
 if(LETHAL_RUNTIME_SOURCES)
     # generated/game (image_symbols.h do scan) antes do stub em posix/.
+    target_include_directories(runtime_posix PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/posix
+        ${LETHAL_SDK_DIR}/runtime)
+    target_compile_options(runtime_posix PRIVATE
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/windows.h)
     target_include_directories(main PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
