@@ -37,8 +37,6 @@ if(LETHAL_RUNTIME_SOURCES)
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
-    target_compile_options(main PRIVATE
-        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/windows.h)
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
