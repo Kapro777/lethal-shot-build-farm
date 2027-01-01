@@ -14,8 +14,8 @@ android {
         applicationId "com.kapro.lethalshot"
         minSdk 29
         targetSdk 34
-        versionCode 5
-        versionName "0.5-log-export"
+        versionCode 6
+        versionName "0.6-selftest-fix"
         ndk {
             abiFilters "arm64-v8a"
         }

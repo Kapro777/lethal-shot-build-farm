@@ -7,6 +7,9 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <string>
+#include <map>
+#include <mutex>
+#include <sys/syscall.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #ifdef __ANDROID__
@@ -20,6 +23,8 @@ namespace {
 struct Mapping { int fd; size_t size; };
 struct ThreadHandle { pthread_t thread; };
 thread_local DWORD g_last_error = 0;
+std::mutex g_regions_lock;
+std::map<void*, size_t> g_regions;
 std::string Narrow(PCWSTR w) {
     std::string s;
     if (w) for (; *w; ++w) s += (*w < 128) ? char(*w) : '?';
@@ -39,7 +44,10 @@ void* VirtualAlloc(void* addr, size_t size, DWORD type, DWORD protect) {
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
     if (addr) flags |= MAP_FIXED_NOREPLACE;
     void* p = mmap(addr, size, prot, flags, -1, 0);
-    return p == MAP_FAILED ? nullptr : p;
+    if (p == MAP_FAILED) { g_last_error = DWORD(errno); return nullptr; }
+    std::lock_guard<std::mutex> lock(g_regions_lock);
+    g_regions[p] = size;
+    return p;
 }
 
 BOOL VirtualFree(void* addr, size_t size, DWORD type) {
@@ -47,21 +55,38 @@ BOOL VirtualFree(void* addr, size_t size, DWORD type) {
         madvise(addr, size, MADV_DONTNEED);
         return mprotect(addr, size, PROT_NONE) == 0;
     }
-    // MEM_RELEASE com size 0: o chamador reservou regioes conhecidas e
-    // libera por base; sem tamanho nao da para munmap exato, entao so
-    // protege. O espaco guest vive ate o fim do processo de qualquer forma.
-    if (size == 0) return TRUE;
+    // MEM_RELEASE com size 0 libera a reserva inteira pela base. O
+    // tamanho vem do registro das reservas: sem munmap real, a sonda
+    // de 4 GB do mem::Init continua mapeada e os cortes seguintes,
+    // com MAP_FIXED_NOREPLACE, falham todos no Android.
+    if (size == 0) {
+        std::lock_guard<std::mutex> lock(g_regions_lock);
+        auto it = g_regions.find(addr);
+        if (it == g_regions.end()) return TRUE;
+        size = it->second;
+        g_regions.erase(it);
+    }
     return munmap(addr, size) == 0;
 }
 
 HANDLE CreateFileMappingW(HANDLE, void*, DWORD, DWORD size_high, DWORD size_low, PCWSTR) {
     size_t size = (size_t(size_high) << 32) | size_low;
-    // tmpfile em vez de memfd_create: bionic so expoe memfd na API 30
-    // e o minSdk e 29. O fd anonimo serve igual para mmap compartilhado.
-    std::FILE* tmp = std::tmpfile();
-    if (!tmp) return nullptr;
-    int fd = fileno(tmp);
-    if (fd < 0 || ftruncate(fd, off_t(size)) != 0) return nullptr;
+    // memfd via syscall: a bionic so expoe memfd_create na API 30 e o
+    // minSdk e 29, mas a syscall existe desde o kernel 3.17. tmpfile
+    // nao serve no Android: nao ha /tmp gravavel para o app.
+    int fd = -1;
+#ifdef SYS_memfd_create
+    fd = int(syscall(SYS_memfd_create, "lethal-ram", 0));
+#endif
+    if (fd < 0) {
+        std::FILE* tmp = std::tmpfile();
+        if (!tmp) { g_last_error = DWORD(errno); return nullptr; }
+        fd = fileno(tmp);
+    }
+    if (fd < 0 || ftruncate(fd, off_t(size)) != 0) {
+        g_last_error = DWORD(errno);
+        return nullptr;
+    }
     return new Mapping{fd, size};
 }
 
@@ -69,10 +94,20 @@ void* MapViewOfFileEx(HANDLE mapping, DWORD, DWORD, DWORD, size_t size, void* ad
     auto* m = static_cast<Mapping*>(mapping);
     void* p = mmap(addr, size, PROT_READ | PROT_WRITE,
                    MAP_SHARED | MAP_FIXED, m->fd, 0);
-    return p == MAP_FAILED ? nullptr : p;
+    if (p == MAP_FAILED) { g_last_error = DWORD(errno); return nullptr; }
+    std::lock_guard<std::mutex> lock(g_regions_lock);
+    g_regions[p] = size;
+    return p;
 }
 
-BOOL UnmapViewOfFile(const void*) { return TRUE; }  // ver VirtualFree
+BOOL UnmapViewOfFile(const void* addr) {
+    std::lock_guard<std::mutex> lock(g_regions_lock);
+    auto it = g_regions.find(const_cast<void*>(addr));
+    if (it == g_regions.end()) return TRUE;
+    size_t size = it->second;
+    g_regions.erase(it);
+    return munmap(const_cast<void*>(addr), size) == 0;
+}
 
 HANDLE CreateThread(void*, size_t stack, LPTHREAD_START_ROUTINE fn,
                     void* param, DWORD, DWORD*) {

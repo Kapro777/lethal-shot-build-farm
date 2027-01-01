@@ -96,3 +96,15 @@ Android/ABI, estado nativo e todo o log da sessão, incluindo a validação
 do ISO/XISO. O arquivo contém só metadados e linhas de diagnóstico, sem
 conteúdo do jogo, e pode ser enviado direto no chat em vez de print. O log
 na tela e o `bringup.log` interno continuam existindo.
+
+## Correcao do autoteste (0.6)
+
+Log .txt do Edge 30 na 0.5: ISO aceito, mas autoteste FALHOU sem
+detalhe. Causas no shim POSIX: `VirtualFree(MEM_RELEASE, size 0)` nao
+fazia munmap, entao a sonda de 4 GB do `mem::Init` continuava mapeada
+e os cortes seguintes com MAP_FIXED_NOREPLACE falhavam; e a memoria
+fisica usava `tmpfile()`, sem /tmp gravavel para app Android. Correcao:
+registro de reservas com munmap real na liberacao, memfd via syscall
+(minSdk 29 nao expoe memfd_create) e autoteste detalhado por subteste
+(sha1, inflate, memoria guest, commit, escrita/leitura) na linha
+nativa do log .txt.
