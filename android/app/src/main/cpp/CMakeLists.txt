@@ -43,7 +43,6 @@ add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # generated/game (image_symbols.h do scan) antes do stub em posix/.
     target_include_directories(main PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/generated/game
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
