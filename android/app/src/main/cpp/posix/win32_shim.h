@@ -123,3 +123,12 @@ static inline DWORD WaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD) {
     return 0xFFFFFFFFu;
 }
 }
+// Stubs para o HLE D3D8 do SDK no Android.
+extern "C" {
+static inline const wchar_t* _wgetenv(const wchar_t*) { return nullptr; }
+static inline int MessageBoxW(void*, const wchar_t*, const wchar_t*, unsigned) { return 0; }
+}
+#ifndef MB_ICONERROR
+#define MB_ICONERROR 0x10
+#define MB_TOPMOST 0x40000
+#endif
