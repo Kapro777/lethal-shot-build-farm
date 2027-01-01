@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <unwind.h>
+#include <dlfcn.h>
 
 #define LOG_TAG "LETHALSHOT"
 
@@ -52,6 +53,15 @@ const GameInfo kGame = {
     .picture_font = nullptr, .title_frame_rate = true,
     .keyboard = false,
 };
+}  // namespace app
+namespace app {
+Settings& Get() { static Settings s; s.renderer = Renderer::Vulkan; return s; }
+Renderer DefaultRenderer() { return Renderer::Vulkan; }
+void Pace(uint32_t) {}
+void WaitForFocus() {}
+void SplashFirstFrame() {}
+bool HandingOver() { return false; }
+void FinishHandover() {}
 }  // namespace app
 namespace dsound { uint32_t AudioFlags() { return 0; } }
 // Sem controle ainda: XAPI HLE ve nenhum pad conectado (XInitDevices
@@ -142,7 +152,15 @@ void CrashHandler(int sig, siginfo_t* info, void*) {
         if (len > 0) { ssize_t w = ::write(fd, buf, size_t(len)); (void)w; }
         Frame f{}; _Unwind_Backtrace(CollectFrame, &f);
         for (int i = 0; i < f.n; i++) {
-            len = std::snprintf(buf, sizeof(buf), "frame %d pc %p\n", i, f.pcs[i]);
+            Dl_info di{};
+            const char* mod = "?";
+            uintptr_t off = 0;
+            if (dladdr(f.pcs[i], &di) && di.dli_fname) {
+                mod = di.dli_fname;
+                off = uintptr_t(f.pcs[i]) - uintptr_t(di.dli_fbase);
+            }
+            len = std::snprintf(buf, sizeof(buf), "frame %d pc %p %s+0x%lx\n", i,
+                                f.pcs[i], mod, (unsigned long)off);
             if (len > 0) { ssize_t w = ::write(fd, buf, size_t(len)); (void)w; }
         }
         ::fsync(fd); ::close(fd);
@@ -225,6 +243,10 @@ Java_com_kapro_lethalshot_MainActivity_nativeBoot(JNIEnv* env, jobject, jint fd,
             std::filesystem::create_directories(
                 std::filesystem::path(data_dir) / sub, ec);
     }
+    // MMIO do console (GPU NV2A 0xFD000000, APU etc.): regiao dummy
+    // gravavel para codigo recompilado que ainda acessa hardware direto
+    // nao derrubar o processo; o HLE D3D8 cobre o caminho principal.
+    mem::Commit(0xFD000000, 0x03000000);
     bool ok = kernel::Boot(std::move(xbe), "default.xbe", data_dir + "/game", data_dir);
     out += "\n" + Stage("entry", ok, ok ? "thread do guest iniciada; arquivos abertos aparecem no log do runtime"
                                         : "kernel::Boot recusou, detalhe no log do runtime");

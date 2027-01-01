@@ -156,3 +156,15 @@ tabela; XInitDevices/XInput* com nenhum pad), compilar copia patchada
 de files.cpp com partition0/6/7 mapeadas para pastas do app e criar
 E:\TDATA\54430004 e E:\UDATA\54430004 antes do entry. Boot continua
 manual, com modo seguro e crash log.
+
+## Crash NV2A / D3D8 HLE (0.11)
+Log .txt do Edge 30 na 0.10: modo seguro OK, boot iso/entry OK, sem
+linhas do guest apos entry, SIGSEGV fault_addr 0x2fd001804 = guest
+0xFD001804, registradores da GPU NV2A. Causa: so o HLE xapi estava
+linkado; a biblioteca D3D8 recompilada inicializou o device escrevendo
+direto no hardware. Correcao: linkar runtime/xdk/d3d8.cpp do SDK com
+backend grafico nulo nosso (null_backend.cpp, Present conta frames,
+sem desenho), stubs app::Get/Pace/etc. no host e regiao MMIO
+0xFD000000..0x100000000 commitada como dummy gravavel. Crash log
+agora traz modulo+offset de cada frame. Boot manual/modo seguro
+mantidos; backend Vulkan Android de verdade e o proximo bloco.

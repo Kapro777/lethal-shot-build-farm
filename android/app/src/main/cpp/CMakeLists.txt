@@ -61,11 +61,16 @@ get_filename_component(LETHAL_GEN_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/generated/game ABSOLUTE)
 file(GLOB LETHAL_GEN_SOURCES ${LETHAL_GEN_DIR}/*.cpp)
 if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
+    # HLE da XAPI e do D3D8 do SDK: sem o D3D8, a biblioteca
+    # recompilada escreve nos registradores NV2A (0xFD000000) e crasha.
+    # O backend grafico e nulo por enquanto (null_backend.cpp).
     # HLE da XAPI do SDK: XMountUtilityDrive/XInitDevices/XInput*
     # substituem a biblioteca recompilada, que abriria partition0 para
     # ler a tabela de particoes e sairia sem ela. Precisa do
     # image_symbols.h real do codigo gerado, por isso so com GEN.
-    list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp)
+    list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp
+        ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
+        null_backend.cpp)
 endif()
 if(LETHAL_GEN_SOURCES)
     message(STATUS "codigo gerado linkado: ${LETHAL_GEN_DIR}")
