@@ -13,6 +13,7 @@
 #include "core/inflate.h"
 #include "core/log.h"
 #include "kernel/crypto.h"
+#include "kernel/memory.h"
 #include <filesystem>
 
 // kernel/boot.cpp e Windows-only; o host Android define o que os
@@ -37,7 +38,12 @@ bool RuntimeSelfTest() {
     std::vector<uint8_t> out;
     const uint8_t empty_zlib[] = {0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01};
     if (!core::Inflate(empty_zlib, sizeof(empty_zlib), out) || !out.empty()) return false;
-    return true;
+    // Memoria guest: reserva 4 GB, commit e escrita/leitura reais.
+    if (!mem::Init() || !mem::Base()) return false;
+    kernel::g_base = mem::Base();
+    if (!mem::Commit(0x00010000, 0x1000)) return false;
+    kernel::g_base[0x00010000] = 0x42;
+    return kernel::g_base[0x00010000] == 0x42 && mem::IsCommitted(0x00010000);
 }
 }  // namespace
 #endif
