@@ -146,7 +146,11 @@ Java_com_kapro_lethalshot_MainActivity_nativeBoot(JNIEnv* env, jobject, jint fd,
     std::string err;
     std::string fd_path = "/proc/self/fd/" + std::to_string(fd);
     if (!disc->Open(fd_path, err)) {
-        out += "\n" + Stage("iso", false, err);
+        // errno do shim (dup/open), sem caminho real do arquivo.
+        DWORD e = GetLastError();
+        out += "\n" + Stage("iso", false, err + " (errno " + std::to_string(e) +
+                            ": " + std::strerror(int(e)) + ", fd " +
+                            std::to_string(fd) + ")");
         return env->NewStringUTF(out.c_str());
     }
     std::vector<uint8_t> xbe;

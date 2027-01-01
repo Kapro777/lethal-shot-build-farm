@@ -2,6 +2,7 @@
 #include "win32_shim.h"
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -146,6 +147,7 @@ HANDLE CreateEventW(void*, BOOL, BOOL, PCWSTR) {
 
 HANDLE CreateFileW(PCWSTR path, DWORD, DWORD, void*, DWORD, DWORD, HANDLE) {
     int fd = open(Narrow(path).c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) g_last_error = DWORD(errno);
     return fd < 0 ? INVALID_HANDLE_VALUE : HANDLE(intptr_t(fd));
 }
 
@@ -191,7 +193,22 @@ void OutputDebugStringA(const char* text) {
 }  // extern "C"
 
 HANDLE CreateFileW(const char* path, DWORD, DWORD, void*, DWORD, DWORD, HANDLE) {
+    // ISO do seletor do Android chega como /proc/self/fd/N. Reabrir
+    // esse caminho resolve para o caminho real do arquivo, que o
+    // scoped storage nega ao app (EACCES): a permissao concedida e
+    // sobre o fd, nao sobre o caminho. dup() usa o fd ja concedido.
+    static const char kFdPrefix[] = "/proc/self/fd/";
+    if (path && std::strncmp(path, kFdPrefix, sizeof(kFdPrefix) - 1) == 0) {
+        char* end = nullptr;
+        long src = std::strtol(path + sizeof(kFdPrefix) - 1, &end, 10);
+        if (end && *end == '\0' && src >= 0) {
+            int fd = fcntl(int(src), F_DUPFD_CLOEXEC, 0);
+            if (fd < 0) { g_last_error = DWORD(errno); return INVALID_HANDLE_VALUE; }
+            return HANDLE(intptr_t(fd));
+        }
+    }
     int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) g_last_error = DWORD(errno);
     return fd < 0 ? INVALID_HANDLE_VALUE : HANDLE(intptr_t(fd));
 }
 HMODULE LoadLibraryW(const char* path) {

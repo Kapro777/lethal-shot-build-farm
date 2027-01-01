@@ -124,3 +124,17 @@ ISO, o app monta a imagem pelo fd do seletor, le `default.xbe` dela,
 inicia a thread do guest e anexa o log do runtime (etapas boot[...],
 imports, arquivos abertos) ao log .txt apos 20 s; se o guest derrubar
 o processo, a proxima abertura mostra o log da sessao anterior.
+
+## Correcao boot[iso] (0.8)
+
+Log .txt do Edge 30 na 0.7: autoteste OK, ISO aceito,
+boot[host/codigo-gerado/tabelas] OK, mas `boot[iso] FALHOU: cannot
+open the file`, sem chegar ao entry. Causa: o host passava
+`/proc/self/fd/N` para `kernel::Disc::Open`, que reabria o caminho
+via `CreateFileW`/`open()`; reabrir `/proc/self/fd/N` resolve para o
+caminho real do arquivo, que o scoped storage do Android nega ao app,
+pois a permissao do seletor e sobre o fd concedido, nao sobre o
+caminho. Correcao no shim POSIX: `CreateFileW` reconhece
+`/proc/self/fd/N` e faz `F_DUPFD_CLOEXEC` do fd ja concedido, sem
+reabrir pelo caminho; falhas gravam errno e a etapa boot[iso] reporta
+errno/strerror e numero do fd, sem caminho real nem conteudo do jogo.
