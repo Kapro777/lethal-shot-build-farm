@@ -13,3 +13,15 @@ dependencyResolutionManagement {
 }
 rootProject.name = "LethalShotAndroid"
 include ":app"
+
+gradle.buildFinished { result ->
+    if (result.failure) {
+        def msg = result.failure.toString().replace("\n", "%0A")
+        println "::error::GRADLE_FAILURE ${msg}"
+        def cause = result.failure.cause
+        while (cause) {
+            println "::error::CAUSE ${cause.toString().replace("\n", "%0A")}"
+            cause = cause.cause
+        }
+    }
+}
