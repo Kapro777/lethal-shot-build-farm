@@ -108,3 +108,19 @@ registro de reservas com munmap real na liberacao, memfd via syscall
 (minSdk 29 nao expoe memfd_create) e autoteste detalhado por subteste
 (sha1, inflate, memoria guest, commit, escrita/leitura) na linha
 nativa do log .txt.
+
+## Boot com codigo gerado (0.7)
+
+Log .txt do Edge 30 na 0.6: autoteste OK completo e ISO aceito.
+Nesta etapa o codigo gerado da recompilacao XDK 4721
+(`spike/generated/game`, produzido no runner, nunca no repo) compila
+para arm64 e linka estaticamente no `libmain.so`, sem DLL PE: tabelas
+`X86*` exportadas e resolvidas via RTLD_DEFAULT pelo shim POSIX, com
+alias fraco ELF no lugar do alternatename PE. Entram `kernel/boot`,
+`kernel/disc` e `kernel/xboxkrnl` do SDK; host Android minimo sem
+janela/painel e sem D3D8/Vulkan ainda, entao o guest roda a biblioteca
+XDK recompilada e o limite de hardware aparece no log. Ao aceitar o
+ISO, o app monta a imagem pelo fd do seletor, le `default.xbe` dela,
+inicia a thread do guest e anexa o log do runtime (etapas boot[...],
+imports, arquivos abertos) ao log .txt apos 20 s; se o guest derrubar
+o processo, a proxima abertura mostra o log da sessao anterior.

@@ -27,6 +27,9 @@ if(EXISTS ${LETHAL_SDK_DIR}/runtime/core/log.cpp)
         ${LETHAL_SDK_DIR}/runtime/kernel/guest_time.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/rtl.cpp
         ${LETHAL_SDK_DIR}/runtime/kernel/files.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/disc.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/boot.cpp
+        ${LETHAL_SDK_DIR}/runtime/kernel/xboxkrnl.cpp
         ${LETHAL_SDK_DIR}/runtime/cpu/dispatch.cpp
         posix/win32_posix.cpp)
     message(STATUS "XboxXBE-Recomp runtime: ${LETHAL_SDK_DIR}")
@@ -34,14 +37,40 @@ else()
     message(WARNING "spike/sdk ausente: libmain.so sem runtime (shell)")
 endif()
 
-add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES})
+# Codigo gerado da recompilacao (spike/generated/game), produzido no
+# runner pelo passo scan+recompilar antes do Gradle. Linkado
+# estaticamente no libmain.so, sem DLL PE: as tabelas X86* sao
+# resolvidas via RTLD_DEFAULT pelo shim POSIX. Nunca entra no repo.
+get_filename_component(LETHAL_GEN_DIR
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/generated/game ABSOLUTE)
+file(GLOB LETHAL_GEN_SOURCES ${LETHAL_GEN_DIR}/*.cpp)
+if(LETHAL_GEN_SOURCES)
+    message(STATUS "codigo gerado linkado: ${LETHAL_GEN_DIR}")
+else()
+    message(WARNING "spike/generated/game ausente: sem codigo gerado")
+endif()
+
+add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     target_include_directories(main PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
-        ${LETHAL_SDK_DIR}/runtime)
+        ${LETHAL_SDK_DIR}/runtime
+        ${LETHAL_GEN_DIR})
     target_compile_definitions(main PRIVATE LETHAL_RUNTIME_LINKED=1)
     target_compile_options(main PRIVATE
-        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/win32_shim.h)
+        -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/win32_shim.h -UNDEBUG)
+    if(LETHAL_GEN_SOURCES)
+        target_compile_definitions(main PRIVATE LETHAL_GENERATED_LINKED=1)
+        set_source_files_properties(${LETHAL_GEN_SOURCES} PROPERTIES
+            COMPILE_OPTIONS "-O2;-w;-fno-strict-aliasing;-include;${CMAKE_CURRENT_SOURCE_DIR}/posix/generated_elf.h")
+        target_link_options(main PRIVATE
+            -Wl,--export-dynamic-symbol=X86FuncMappings
+            -Wl,--export-dynamic-symbol=X86Continuations
+            -Wl,--export-dynamic-symbol=X86CodeBase
+            -Wl,--export-dynamic-symbol=X86CodeEnd
+            -Wl,--export-dynamic-symbol=X86EntryPoint
+            -Wl,--export-dynamic-symbol=X86Symbols)
+    endif()
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)

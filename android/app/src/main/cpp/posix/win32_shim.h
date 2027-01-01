@@ -85,3 +85,41 @@ static inline std::FILE* _wfopen(const char* path, const wchar_t*) {
 static inline int _fseeki64(std::FILE* f, int64_t pos, int whence) {
     return fseeko(f, off_t(pos), whence);
 }
+
+// boot.cpp: janela/relaunch Windows nao existem no Android; stubs
+// honestos (sem janela, CreateProcess falha e o log registra).
+using HWND = void*;
+struct RECT { long left = 0, top = 0, right = 0, bottom = 0; };
+#ifndef MAX_PATH
+#define MAX_PATH 260
+#endif
+#define CREATE_SUSPENDED 0x4
+struct STARTUPINFOW { DWORD cb = 0; };
+struct PROCESS_INFORMATION {
+    HANDLE hProcess = nullptr;
+    HANDLE hThread = nullptr;
+    DWORD dwProcessId = 0;
+    DWORD dwThreadId = 0;
+};
+extern "C" {
+static inline BOOL IsIconic(HWND) { return FALSE; }
+static inline BOOL GetWindowRect(HWND, RECT*) { return FALSE; }
+static inline DWORD GetModuleFileNameW(void*, wchar_t* buf, DWORD n) {
+    if (n) buf[0] = 0;
+    return 0;
+}
+static inline wchar_t* GetCommandLineW() {
+    static wchar_t empty[] = L"";
+    return empty;
+}
+static inline BOOL CreateProcessW(const wchar_t*, wchar_t*, void*, void*, BOOL,
+                                  DWORD, void*, const wchar_t*,
+                                  STARTUPINFOW*, PROCESS_INFORMATION*) {
+    return FALSE;
+}
+static inline BOOL AllowSetForegroundWindow(DWORD) { return FALSE; }
+static inline DWORD ResumeThread(HANDLE) { return 0; }
+static inline DWORD WaitForMultipleObjects(DWORD, const HANDLE*, BOOL, DWORD) {
+    return 0xFFFFFFFFu;
+}
+}

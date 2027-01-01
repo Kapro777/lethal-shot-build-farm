@@ -14,15 +14,42 @@
 #include "core/inflate.h"
 #include "core/log.h"
 #include "kernel/crypto.h"
+#include "app/app.h"
+#include "kernel/disc.h"
+#include "kernel/kernel.h"
 #include "kernel/memory.h"
+#include <atomic>
 #include <filesystem>
+#include <fstream>
+#include <memory>
 
-// kernel/boot.cpp e Windows-only; o host Android define o que os
-// modulos linkados precisam dele.
-namespace kernel { uint8_t* g_base = nullptr; }
+// Host Android minimo para boot.cpp/xboxkrnl.cpp do SDK: sem janela,
+// sem painel, sem D3D8/Vulkan nesta etapa. O guest roda a biblioteca
+// XDK recompilada; o limite aparece no log quando ela pede hardware.
 namespace app {
 std::filesystem::path ExeDir() { return std::filesystem::current_path(); }
+bool Widescreen() { return false; }
+void* Window() { return nullptr; }
+void LoadUiFont(std::vector<uint8_t>) {}
+void LoadUiFont(PictureFont) {}
+const GameInfo kGame = {
+    .title = L"Lethal Shot", .short_title = L"Lethal Shot",
+    .name = L"LethalShot", .log = "lethalshot",
+    .settings = "settings.toml", .splash = L"splash",
+    .missing = L"Escolha o ISO/XISO do jogo.",
+    .images = {{"default.xbe", "LethalShot"}},
+    .options = {}, .load = nullptr, .save = nullptr, .init = nullptr,
+    .loaded = nullptr, .window = nullptr, .message = nullptr,
+    .ui = nullptr, .pad = nullptr, .rumble = nullptr,
+    .releases = {}, .frame_aspect = nullptr, .frame_colour = nullptr,
+    .language = nullptr, .hdd = nullptr, .font = nullptr,
+    .picture_font = nullptr, .title_frame_rate = true,
+    .keyboard = false,
+};
 }  // namespace app
+namespace dsound { uint32_t AudioFlags() { return 0; } }
+namespace xnet { void CloseSockets() {} }
+namespace dispatch { bool Load(const std::filesystem::path& dll); }
 
 namespace {
 // SHA-1("abc") conhecido; prova que o codigo do runtime roda, nao so linka.
@@ -66,7 +93,12 @@ Java_com_kapro_lethalshot_MainActivity_nativeStatus(JNIEnv* env, jobject) {
     std::string status = ok
         ? "libmain.so arm64 OK | runtime XboxXBE-Recomp linkado (memoria/threads/disco/dispatch via shim POSIX) e autoteste OK"
         : "libmain.so arm64 OK | runtime linkado mas autoteste FALHOU";
-    status += " [" + g_selftest_detail + "] | boot ainda nao";
+    status += " [" + g_selftest_detail + "] | codigo gerado "
+#ifdef LETHAL_GENERATED_LINKED
+        "linkado, boot pelo ISO";
+#else
+        "ausente neste build";
+#endif
     return env->NewStringUTF(status.c_str());
 #else
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "libmain.so carregada (shell sem runtime)");
@@ -74,3 +106,86 @@ Java_com_kapro_lethalshot_MainActivity_nativeStatus(JNIEnv* env, jobject) {
         "libmain.so arm64 OK | shell bring-up sem runtime (spike/sdk ausente no build)");
 #endif
 }
+
+#ifdef LETHAL_RUNTIME_LINKED
+namespace {
+std::atomic<bool> g_boot_started{false};
+std::string g_boot_log_path;
+std::string Stage(const char* step, bool ok, const std::string& detail) {
+    std::string line = std::string("boot[") + step + "] " + (ok ? "OK" : "FALHOU") +
+                       (detail.empty() ? "" : ": " + detail);
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", line.c_str());
+    if (ok) LOGI("%s", line.c_str()); else LOGE("%s", line.c_str());
+    logx::Flush();
+    return line;
+}
+}  // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_kapro_lethalshot_MainActivity_nativeBoot(JNIEnv* env, jobject, jint fd,
+                                                  jstring data_dir_j) {
+    const char* raw = env->GetStringUTFChars(data_dir_j, nullptr);
+    std::string data_dir = raw ? raw : "";
+    if (raw) env->ReleaseStringUTFChars(data_dir_j, raw);
+    if (g_boot_started.exchange(true))
+        return env->NewStringUTF("boot[host] ja iniciado neste processo; feche e reabra o app para tentar de novo");
+    logx::Init(data_dir + "/logs", "lethalshot", false);
+    g_boot_log_path = logx::Path();
+    std::string out = Stage("host", true, "log do runtime em logs/lethalshot_*.log");
+#ifndef LETHAL_GENERATED_LINKED
+    out += "\n" + Stage("codigo-gerado", false, "ausente neste build");
+    return env->NewStringUTF(out.c_str());
+#else
+    out += "\n" + Stage("codigo-gerado", true, "linkado estaticamente no libmain.so");
+    if (!dispatch::Load("")) {
+        out += "\n" + Stage("tabelas", false, "X86FuncMappings nao resolvidas via RTLD_DEFAULT");
+        return env->NewStringUTF(out.c_str());
+    }
+    out += "\n" + Stage("tabelas", true, "dispatch resolvido sem DLL PE");
+    auto disc = std::make_unique<kernel::Disc>();
+    std::string err;
+    std::string fd_path = "/proc/self/fd/" + std::to_string(fd);
+    if (!disc->Open(fd_path, err)) {
+        out += "\n" + Stage("iso", false, err);
+        return env->NewStringUTF(out.c_str());
+    }
+    std::vector<uint8_t> xbe;
+    if (!disc->Load("default.xbe", xbe)) {
+        out += "\n" + Stage("iso", false, "default.xbe nao lido da imagem");
+        return env->NewStringUTF(out.c_str());
+    }
+    out += "\n" + Stage("iso", true, "montado, default.xbe lido (" +
+                        std::to_string(xbe.size()) + " bytes)");
+    kernel::MountDisc(std::move(disc));
+    bool ok = kernel::Boot(std::move(xbe), "default.xbe", data_dir + "/game", data_dir);
+    out += "\n" + Stage("entry", ok, ok ? "thread do guest iniciada; arquivos abertos aparecem no log do runtime"
+                                        : "kernel::Boot recusou, detalhe no log do runtime");
+    return env->NewStringUTF(out.c_str());
+#endif
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_kapro_lethalshot_MainActivity_nativeBootLog(JNIEnv* env, jobject,
+                                                     jstring data_dir_j) {
+    const char* raw = env->GetStringUTFChars(data_dir_j, nullptr);
+    std::string data_dir = raw ? raw : "";
+    if (raw) env->ReleaseStringUTFChars(data_dir_j, raw);
+    logx::Flush();
+    std::string path = g_boot_log_path;
+    if (path.empty()) {
+        // sessao anterior (ex.: crash no guest): o log mais recente
+        std::error_code ec;
+        std::filesystem::file_time_type best{};
+        for (auto& e : std::filesystem::directory_iterator(data_dir + "/logs", ec)) {
+            auto t = e.last_write_time(ec);
+            if (path.empty() || t > best) { best = t; path = e.path().string(); }
+        }
+    }
+    std::ifstream f(path);
+    if (!f) return env->NewStringUTF("");
+    std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    constexpr size_t kMax = 24000;
+    if (all.size() > kMax) all = "...(inicio cortado)\n" + all.substr(all.size() - kMax);
+    return env->NewStringUTF(all.c_str());
+}
+#endif

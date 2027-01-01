@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FOLDER = 1001;
     private static final int REQUEST_XISO = 1002;
     private static final int REQUEST_SAVE_LOG = 1003;
-    private static final String VERSION = "0.6-selftest-fix";
+    private static final String VERSION = "0.7-generated-boot";
     private static final String PREFS = "lethalshot";
     private static final String KEY_FOLDER = "game_folder_uri";
     private static final String KEY_XISO = "game_xiso_uri";
@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private final StringBuilder sessionLog = new StringBuilder();
 
     private native String nativeStatus();
+    private native String nativeBoot(int fd, String dataDir);
+    private native String nativeBootLog(String dataDir);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -97,6 +99,11 @@ public class MainActivity extends Activity {
                 + " (API " + Build.VERSION.SDK_INT + ")");
         log("ABI: " + String.join(", ", Build.SUPPORTED_ABIS));
         log("Nativo: " + nativeStatus());
+        String previous = nativeBootLog(getFilesDir().getAbsolutePath());
+        if (previous != null && !previous.isEmpty()) {
+            log("Log do runtime da sessao anterior (boot):");
+            for (String line : previous.split("\n")) log("runtime| " + line);
+        }
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String savedXiso = prefs.getString(KEY_XISO, null);
@@ -294,8 +301,40 @@ public class MainActivity extends Activity {
             }
             if (!report.accepted) {
                 log("Escolha outro arquivo .iso/.xiso ou a pasta extraida.");
+            } else {
+                bootFromIso(uri);
             }
         }, "xiso-validate").start();
+    }
+
+    private void bootFromIso(Uri uri) {
+        log("Boot: iniciando runtime com codigo gerado a partir deste ISO...");
+        new Thread(() -> {
+            try (ParcelFileDescriptor descriptor =
+                         getContentResolver().openFileDescriptor(uri, "r")) {
+                if (descriptor == null) {
+                    log("Boot recusado: nao consegui reabrir o ISO.");
+                    return;
+                }
+                int fd = descriptor.detachFd();
+                String stages = nativeBoot(fd, getFilesDir().getAbsolutePath());
+                for (String line : stages.split("\n")) log(line);
+            } catch (IOException | RuntimeException e) {
+                log("Boot recusado: " + e.getMessage());
+                return;
+            }
+            // Da tempo do guest abrir arquivos; o log do runtime entra
+            // inteiro no .txt, so com nomes de arquivo e diagnostico.
+            try { Thread.sleep(20000); } catch (InterruptedException ignored) {}
+            String runtime = nativeBootLog(getFilesDir().getAbsolutePath());
+            log("Log do runtime apos 20 s de boot:");
+            if (runtime == null || runtime.isEmpty()) {
+                log("runtime| (vazio)");
+            } else {
+                for (String line : runtime.split("\n")) log("runtime| " + line);
+            }
+            log("Gere o log .txt e envie no chat.");
+        }, "guest-boot").start();
     }
 
     private void log(String line) {

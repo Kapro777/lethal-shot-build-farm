@@ -166,7 +166,9 @@ BOOL GetOverlappedResult(HANDLE, OVERLAPPED* o, DWORD* got, BOOL) {
 DWORD GetLastError() { return g_last_error; }
 
 HMODULE LoadLibraryW(PCWSTR path) {
-    return dlopen(Narrow(path).c_str(), RTLD_NOW | RTLD_LOCAL);
+    std::string p = Narrow(path);
+    if (p.empty()) return HMODULE(intptr_t(1));  // codigo gerado estatico
+    return dlopen(p.c_str(), RTLD_NOW | RTLD_LOCAL);
 }
 
 HMODULE GetModuleHandleW(PCWSTR) { return nullptr; }
@@ -174,7 +176,7 @@ HMODULE GetModuleHandleW(PCWSTR) { return nullptr; }
 FARPROC GetProcAddress(HMODULE module, const char* name) {
     // Sem modulo: tabelas do codigo gerado linkadas estaticamente no
     // libmain.so aparecem via RTLD_DEFAULT quando exportadas.
-    void* p = dlsym(module ? module : RTLD_DEFAULT, name);
+    void* p = dlsym(module && module != HMODULE(intptr_t(1)) ? module : RTLD_DEFAULT, name);
     return reinterpret_cast<FARPROC>(p);
 }
 
@@ -193,5 +195,6 @@ HANDLE CreateFileW(const char* path, DWORD, DWORD, void*, DWORD, DWORD, HANDLE) 
     return fd < 0 ? INVALID_HANDLE_VALUE : HANDLE(intptr_t(fd));
 }
 HMODULE LoadLibraryW(const char* path) {
+    if (!path || !*path) return HMODULE(intptr_t(1));
     return dlopen(path, RTLD_NOW | RTLD_LOCAL);
 }
