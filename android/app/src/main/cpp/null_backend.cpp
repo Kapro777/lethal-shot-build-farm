@@ -45,7 +45,7 @@ std::unique_ptr<Backend> CreateD3D11Backend() { return std::make_unique<NullBack
 std::unique_ptr<Backend> CreateVulkanBackend() { return std::make_unique<NullBackend>(); }
 bool D3D12Supported() { return false; }
 bool VulkanSupported() { return false; }
-Renderer Renderer(app::Renderer setting) { return setting; }
+app::Renderer Renderer(app::Renderer setting) { return setting; }
 std::unique_ptr<Backend> CreateRenderer(app::Renderer) { return std::make_unique<NullBackend>(); }
 std::unique_ptr<Backend> CreateThreadedBackend(std::unique_ptr<Backend> inner) { return inner; }
 std::unique_ptr<Backend> CreateThreadedBackend(std::unique_ptr<Backend> inner, app::Renderer) { return inner; }
