@@ -4,6 +4,10 @@
 // Present so conta frames e registra no log; o backend Vulkan Android
 // de verdade e o proximo bloco.
 #include "gpu/backend.h"
+#include "gpu/capture.h"
+#include "gpu/shaders.h"
+#include "gpu/texture.h"
+#include "gpu/vertex.h"
 #include "core/log.h"
 
 #include <atomic>
@@ -49,4 +53,25 @@ app::Renderer Renderer(app::Renderer setting) { return setting; }
 std::unique_ptr<Backend> CreateRenderer(app::Renderer) { return std::make_unique<NullBackend>(); }
 std::unique_ptr<Backend> CreateThreadedBackend(std::unique_ptr<Backend> inner) { return inner; }
 std::unique_ptr<Backend> CreateThreadedBackend(std::unique_ptr<Backend> inner, app::Renderer) { return inner; }
+}  // namespace gpu
+
+// Stubs minimos das funcoes gpu:: que o HLE D3D8 referencia; as fontes
+// gpu/texture|vertex|shaders|capture do SDK nao compilam no NDK ainda.
+namespace gpu {
+uint64_t Hash(const void* p, size_t n, uint64_t h) {
+    const uint8_t* b = static_cast<const uint8_t*>(p);
+    for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 1099511628211ull; }
+    return h;
+}
+bool Describe(uint32_t, TextureDesc&) { return false; }
+uint32_t LinearColorFormat(uint32_t fmt) { return fmt; }
+uint32_t LinearDepthFormat(uint32_t fmt) { return fmt; }
+void SurfaceSize(const Surface&, uint32_t& w, uint32_t& h) { w = 640; h = 480; }
+void MarkDirty(uint32_t) {}
+void ParseDeclaration(VertexShader&) {}
+void ApplyPixelConstants(State&, uint32_t, uint32_t) {}
+void FvfInputs(uint32_t, VertexShader&) {}
+void CallLog::Open(const std::filesystem::path&) {}
+void CallLog::Close() {}
+void CallLog::Add(const char*, ...) {}
 }  // namespace gpu
