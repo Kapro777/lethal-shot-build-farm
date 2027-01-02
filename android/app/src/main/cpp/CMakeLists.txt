@@ -69,7 +69,8 @@ if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
     # ler a tabela de particoes e sairia sem ela. Precisa do
     # image_symbols.h real do codigo gerado, por isso so com GEN.
     list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp
-        )
+        ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
+        null_backend.cpp)
 endif()
 if(LETHAL_GEN_SOURCES)
     message(STATUS "codigo gerado linkado: ${LETHAL_GEN_DIR}")
