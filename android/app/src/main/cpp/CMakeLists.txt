@@ -71,8 +71,7 @@ if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
     # ler a tabela de particoes e sairia sem ela. Precisa do
     # image_symbols.h real do codigo gerado, por isso so com GEN.
     list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp
-        ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
-        null_backend.cpp)
+        )
 endif()
 if(LETHAL_GEN_SOURCES)
     message(STATUS "codigo gerado linkado: ${LETHAL_GEN_DIR}")
@@ -80,7 +79,6 @@ else()
     message(WARNING "spike/generated/game ausente: sem codigo gerado")
 endif()
 
-message(WARNING "TESTE-ANOTACAO-LETHAL")
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
