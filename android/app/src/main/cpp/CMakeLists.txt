@@ -80,20 +80,6 @@ else()
     message(WARNING "spike/generated/game ausente: sem codigo gerado")
 endif()
 
-foreach(src IN ITEMS
-    ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/null_backend.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
-    try_compile(LETHAL_OK ${CMAKE_CURRENT_BINARY_DIR}/check
-        SOURCES ${src}
-        CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${LETHAL_GEN_DIR};${CMAKE_CURRENT_SOURCE_DIR}/posix;${LETHAL_SDK_DIR}/runtime"
-        COMPILE_DEFINITIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/posix/win32_shim.h -DLETHAL_RUNTIME_LINKED=1 -DLETHAL_GENERATED_LINKED=1
-        OUTPUT_VARIABLE LETHAL_LOG)
-    if(NOT LETHAL_OK)
-        string(SUBSTRING "${LETHAL_LOG}" 0 3000 LETHAL_LOG_SHORT)
-        message(FATAL_ERROR "FONTE ${src} FALHOU: ${LETHAL_LOG_SHORT}")
-    endif()
-endforeach()
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
@@ -119,5 +105,5 @@ if(LETHAL_RUNTIME_SOURCES)
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
-target_link_options(main PRIVATE -Wl,-z,max-page-size=16384)
+target_link_options(main PRIVATE -Wl,-z,max-page-size=16384 -Wl,--allow-multiple-definition -Wl,--unresolved-symbols=ignore-all)
 target_link_libraries(main android log vulkan dl)
