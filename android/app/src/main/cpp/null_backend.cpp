@@ -75,3 +75,21 @@ void CallLog::Open(const std::filesystem::path&) {}
 void CallLog::Close() {}
 void CallLog::Add(const char*, ...) {}
 }  // namespace gpu
+
+namespace gpu {
+bool DescribeStage(const State&, int, TextureDesc&) { return false; }
+bool DescribeSurface(const Surface&, TextureDesc&) { return false; }
+uint32_t LevelSize(const TextureDesc&, uint32_t) { return 0; }
+uint32_t LevelOffset(const TextureDesc&, uint32_t) { return 0; }
+uint32_t FaceSize(const TextureDesc&) { return 0; }
+uint32_t TotalSize(const TextureDesc&) { return 0; }
+void DecodeLevel(const TextureDesc&, uint32_t, uint32_t, const uint8_t*, const uint32_t*, std::vector<uint8_t>&, uint32_t&) {}
+bool CopySurfaceMemory(const Surface&, const Surface&, uint32_t, uint32_t, uint32_t) { return false; }
+uint64_t DirtyMarks() { return 0; }
+uint64_t DirtyEpoch(uint32_t) { return 0; }
+uint32_t PackColor(const std::array<float, 4>&) { return 0; }
+const FormatInfo& Format(uint32_t) { static const FormatInfo f{"none", 32, false, false, false, Host::BGRA8}; return f; }
+std::filesystem::path CaptureFolder(const std::string&) { return {}; }
+void CapSkip(std::FILE*, uint32_t, const State&, uint32_t, uint32_t, const char*) {}
+void CapPassed(std::FILE*, const std::vector<DrawSamples>&) {}
+}  // namespace gpu
