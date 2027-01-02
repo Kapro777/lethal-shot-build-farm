@@ -80,6 +80,7 @@ else()
     message(WARNING "spike/generated/game ausente: sem codigo gerado")
 endif()
 
+message(WARNING "TESTE-ANOTACAO-LETHAL")
 add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES})
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
