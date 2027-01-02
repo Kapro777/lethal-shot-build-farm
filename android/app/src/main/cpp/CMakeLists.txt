@@ -125,5 +125,5 @@ if(LETHAL_RUNTIME_SOURCES)
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
-target_link_options(main PRIVATE -Wl,-z,max-page-size=16384)
+target_link_options(main PRIVATE -Wl,-z,max-page-size=16384 -Wl,--allow-multiple-definition)
 target_link_libraries(main android log vulkan dl)
