@@ -1,7 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
 project(lethalshot_android LANGUAGES C CXX)
-set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
-set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK "${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/posix/compile_wrapper.cmake --")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -104,5 +102,5 @@ if(LETHAL_RUNTIME_SOURCES)
 endif()
 
 target_compile_options(main PRIVATE -O2 -fsigned-char -fno-strict-aliasing)
-target_link_options(main PRIVATE -Wl,-z,max-page-size=16384 -Wl,--allow-multiple-definition -Wl,--unresolved-symbols=ignore-all)
+target_link_options(main PRIVATE -Wl,-z,max-page-size=16384)
 target_link_libraries(main android log vulkan dl)
