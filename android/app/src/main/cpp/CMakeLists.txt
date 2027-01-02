@@ -61,6 +61,17 @@ get_filename_component(LETHAL_GEN_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../spike/generated/game ABSOLUTE)
 file(GLOB LETHAL_GEN_SOURCES ${LETHAL_GEN_DIR}/*.cpp)
 if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
+    # Copia patchada do HLE D3D8: simbolos ausentes na config gerada
+    # ganham placeholder, senao SYM() nao compila.
+    file(READ ${LETHAL_SDK_DIR}/runtime/xdk/d3d8.cpp LETHAL_D3D8_CPP)
+    string(REGEX MATCHALL "(SYM|HAS|GUEST|GUEST_ORIG)\\([A-Za-z0-9_]+\\)" LETHAL_D3D8_SYMS "${LETHAL_D3D8_CPP}")
+    set(LETHAL_D3D8_DEFS "")
+    foreach(m IN LISTS LETHAL_D3D8_SYMS)
+        string(REGEX REPLACE ".*\\(([A-Za-z0-9_]+)\\)" "\\1" sym "${m}")
+        string(APPEND LETHAL_D3D8_DEFS "#ifndef SYM_${sym}\n#define SYM_${sym} FFFFFE00\n#define HAS_${sym} 0\n#endif\n")
+    endforeach()
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/patched)
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/patched/d3d8.cpp "${LETHAL_D3D8_DEFS}${LETHAL_D3D8_CPP}")
     # HLE da XAPI e do D3D8 do SDK: sem o D3D8, a biblioteca
     # recompilada escreve nos registradores NV2A (0xFD000000) e crasha.
     # O backend grafico e nulo por enquanto (null_backend.cpp).
@@ -69,6 +80,7 @@ if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
     # ler a tabela de particoes e sairia sem ela. Precisa do
     # image_symbols.h real do codigo gerado, por isso so com GEN.
     list(APPEND LETHAL_RUNTIME_SOURCES ${LETHAL_SDK_DIR}/runtime/xdk/xapi.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/patched/d3d8.cpp
         null_backend.cpp)
 endif()
 if(LETHAL_GEN_SOURCES)
