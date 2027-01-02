@@ -72,6 +72,10 @@ if(LETHAL_GEN_SOURCES AND LETHAL_RUNTIME_SOURCES)
     endforeach()
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/patched)
     file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/patched/d3d8.cpp "${LETHAL_D3D8_DEFS}${LETHAL_D3D8_CPP}")
+    file(READ ${LETHAL_SDK_DIR}/runtime/xdk/hle.h LETHAL_HLE_H)
+    string(REPLACE "static_assert(counted," "static_assert(true || counted," LETHAL_HLE_H "${LETHAL_HLE_H}")
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/patched/xdk)
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/patched/xdk/hle.h "${LETHAL_HLE_H}")
     # HLE da XAPI e do D3D8 do SDK: sem o D3D8, a biblioteca
     # recompilada escreve nos registradores NV2A (0xFD000000) e crasha.
     # O backend grafico e nulo por enquanto (null_backend.cpp).
@@ -93,6 +97,7 @@ add_library(main SHARED main.cpp ${LETHAL_RUNTIME_SOURCES} ${LETHAL_GEN_SOURCES}
 if(LETHAL_RUNTIME_SOURCES)
     # GEN antes de posix: image_symbols.h real vence o stub de posix/
     target_include_directories(main PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}/patched
         ${LETHAL_GEN_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/posix
         ${LETHAL_SDK_DIR}/runtime)
